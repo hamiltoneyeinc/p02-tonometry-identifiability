@@ -1,0 +1,6 @@
+import Projects.P02
+
+#print axioms Projects.P02.bridge_p02_candidate_matches_cramer
+#print axioms Projects.P02.bridge_p02_noisy_perturbation_bound
+#print axioms Projects.P02.corollary_two_readings_two_nuisances_unidentifiable
+#print axioms Projects.P02.corollary_two_readings_bounded_nuisance_bias

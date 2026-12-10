@@ -1,0 +1,75 @@
+{
+  "banned_hits": [],
+  "certificate_sha256": "5a6dd63c094e7362c931d04723c5e693beec6885d4e7dc791345363265b69d63",
+  "core_audited_count": 46,
+  "core_identifiability_axioms": {
+    "OptoFormalCore.dual_applanation_recovery_and_bound": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.dual_applanation_singular_failure": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.equal_force_distinct_iop": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.goldmann_area_bounds": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.goldmann_mmHg_per_mN_bounds": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.linear_row_space_unidentifiable": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.midpoint_minimax_optimal": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "OptoFormalCore.single_applanation_sharp_interval": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  "core_passed": true,
+  "deterministic_transform_verified": true,
+  "disallowed_axioms": {},
+  "p02_audited_count": 4,
+  "p02_axioms": {
+    "Projects.P02.bridge_p02_candidate_matches_cramer": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Projects.P02.bridge_p02_noisy_perturbation_bound": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Projects.P02.corollary_two_readings_bounded_nuisance_bias": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "Projects.P02.corollary_two_readings_two_nuisances_unidentifiable": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ]
+  },
+  "p02_formalgen_cert_lean_sha256": "289f1cd8111678cf0ba2d1fe6fb6d4c5c2a40af8c5b66095d0040aeeb5b8540e",
+  "p02_passed": true
+}

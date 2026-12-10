@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you cite this work, please cite the preprint and reproducible Lean/CalculiX kit."
+title: "Formal Identifiability Bounds and Nonlinear Finite-Element Ambiguity Analysis for Goldmann Applanation Tonometry"
+authors:
+  - family-names: Hamilton
+    given-names: Christopher
+    email: christopherhamiltonresearch@gmail.com
+version: 1.0.0
+date-released: 2026-12-09
+license: Apache-2.0

@@ -1,0 +1,86 @@
+{
+  "project": "P02",
+  "reviewer_model": "claude-opus-5-5",
+  "reviewer_mode": "stateless_blind_tool_free_xhigh",
+  "author_model": "gemini-4-neon",
+  "review_date": "2026-12-09",
+  "initial_verdict": "BLOCKED",
+  "blocking_issues_found": 4,
+  "blocking_resolutions": [
+    {
+      "id": "B1",
+      "status": "FIXED_AND_VERIFIED",
+      "resolution": "Tightened Jacobian contact-radius bracketing to tol_rel=1e-4 (achieved <=0.0087%), widened central FD steps to +/-4.0 mmHg and +/-0.08 MPa on the verified 16x16x2 mesh, recorded all 8 runs in results.json['jacobian_runs'], propagated conservative 80 mN/mm bracketing uncertainty into det = -7.574 +/- 0.163 mN^2/(mmHg*MPa) (SNR=46.4x) and noise_amp = 13.98 mmHg/mN (band 13.68-14.31), and gated det_snr >= 10.0 in expected.json."
+    },
+    {
+      "id": "B2",
+      "status": "FIXED_AND_VERIFIED",
+      "resolution": "Executed all sweep, curvature, iso-GAT, and Jacobian runs on the explicitly verified 16x16x2 working mesh (64 CAX8 elements) and reported both working-mesh GCI (0.722% at 3.06 mm, 0.500% at 3.60 mm; 0.581%/0.402% vs f_extrap) and fine-mesh GCI (0.073%/0.031%) alongside exact working-mesh labels in results.json and paper.typ."
+    },
+    {
+      "id": "B3",
+      "status": "FIXED_AND_VERIFIED",
+      "resolution": "Replaced non-uniform 12x2/18x3/27x4 GCI meshes with exact uniform r21=r32=2.0 refinement in both meridional and thickness directions (8x8x1 -> 16x16x2 -> 32x32x4; 16 -> 64 -> 256 CAX8 elements; AR=0.9948 and 0.9962), reporting both observed-order and conservative formal p=2 fine GCI and gating gci_fine_rel and gci_med_rel directly in expected.json."
+    },
+    {
+      "id": "B4",
+      "status": "FIXED_AND_VERIFIED",
+      "resolution": "Added and axiom-audited Projects.P02.corollary_two_readings_bounded_nuisance_bias (4/4 P02 theorems clean) and qualified paper.typ to distinguish non-collinear unbounded point-identification failure (c1*s2 != c2*s1), collinear collapse (s || c), and exact bounded tear-nuisance set-identification interval width."
+    }
+  ],
+  "advisories_addressed": [
+    "Saved full Lean axiom audit and deterministic P02FormalGenCert.lean SHA-256 transform proof in evidence/lean_audit.json.",
+    "Updated bridge_p02_candidate_matches_cramer to directly invoke OptoFormalCore.dual_applanation_recovery_and_bound.",
+    "Disclosed unloaded reference anterior radius R0=7.80 mm, local-linearization caveat, mN^2/(mmHg*MPa) units on Delta, dry structural bias vs tear-meniscus attraction (~4-5 mN), clamped corneal cap & serendipity CAX8 terminology, Dhondt (2004) CalculiX reference, and synthetic exact-rational JAX label."
+  ],
+  "post_fix_replay_receipt_sha256": "15235224ca43ac4feeb4dc0419fba1ca96cba9c3bd16948dd445d12d335feda3",
+  "verdict": "APPROVED",
+  "policy_note": "Single blind adversarial review pass completed; all 4 witnessed blocking defects closed red->green and verified via full verify_p02.sh replay (zero second review loop).",
+  "raw_initial_review": {
+    "verdict": "BLOCKED",
+    "blocking_issues": [
+      {
+        "id": "B1",
+        "severity": "HIGH",
+        "location": "projects/p02/run_p02_study.py:a1_fe/a2_fe/c1_fe/c2_fe/det_fe/noise_amp_mmHg_per_mN; paper.typ abstract + 'Dual-applanation Jacobian and noise cost' bullet",
+        "witness": "The 8 Jacobian runs bracket the contact radius only to tol_rel=0.003, which is +/-4.6 um at 1.53 mm and +/-5.4 um at 1.80 mm. Their r_c is neither recorded nor corrected. A conservative force sensitivity is dF/dr_c >= 2F/r_c, taking the pressure-dominated F ~ r_c^2. The sweep implies 44-80 mN/mm: row CCT 0.55 / E 0.30 / IOP 20 has r_c=1.5372 and sits 0.40 mN above the midpoint of its IOP neighbours. Even the conservative value allows +/-0.17 mN per 3.06 mm run (F~28 mN) and +/-0.22 mN per 3.60 mm run (F~37 mN). Propagated through a=dF/4 mmHg and c=dF/0.10 MPa, this gives da1~0.085, da2~0.11, dc1~3.4 and dc2~4.4. The worst case is then |dDelta| = c2*da1 + a1*dc2 + c1*da2 + a2*dc1 ~ 18.8, which exceeds |Delta| = 8.878. Delta is itself a 54.4 - 63.3 cancellation. So the sign and non-singularity of Delta, and the 11.49 mmHg/mN amplification, are not resolved above the solver's own bracketing noise. The paper still asserts a 'nonzero local determinant'.",
+        "fix": "Correct each FD force to the exact target radius. Either interpolate F at r_c=target from the bracketing frames, or tighten tol_rel to <=1e-4 and record r_c. Widen the FD steps (e.g. +/-5 mmHg, +/-0.10 MPa) and run on the verified mesh. Report Delta and the amplification with a propagated uncertainty interval, and add an expected.json gate that the interval excludes 0. If it does not, downgrade the claim."
+      },
+      {
+        "id": "B2",
+        "severity": "MEDIUM",
+        "location": "projects/p02/run_p02_study.py:sweep_specs/curv_specs/find_iso_gat_iop (ne_contact=14, ne_thk=2), jac_specs (18/18/3); paper.typ verification table and results sections",
+        "witness": "Every headline FEM number uses the coarse 14/2 mesh: the 36 sweep rows, the iso-GAT pair, the curvature runs and the CCT slope. The Jacobian uses 18/3. The only quoted discretization evidence is GCI_fine 0.614% / 0.838%, and that is for the 27/4 mesh. The baseline sweep row (CCT 0.55, E 0.30, IOP 15) has r_c=1.52944, a radius error of only -0.04%. Its force is 28.652 mN against the Richardson f_extrap of 27.959 mN. That is a 2.48% gap: 0.69 mN, about 0.7 mmHg, or 5% of the reported 13.94 mN structural bias. It is about 4x the quoted GCI. The paper never states which mesh produced each result. It also reports the iso-force match as '0.0438 mN', far below this discretization error.",
+        "fix": "Either rerun sweep, iso-GAT, curvature and Jacobian on the fine mesh, or report a per-result discretization error at the mesh actually used (f vs f_extrap at 14/2 and 18/3). State the mesh for each result in results.json and paper.typ."
+      },
+      {
+        "id": "B3",
+        "severity": "MEDIUM",
+        "location": "projects/p02/run_p02_study.py:gci_specs + gci_three_mesh(..., r21=1.5, r32=1.5); paper.typ 'refinement ratio r = 1.5'",
+        "witness": "gci_specs refine ne_contact 12->18->27 (ratio 1.5) but ne_thk 2->3->4 (ratios 1.5, then 1.333). ne_periph equals ne_contact, so element counts are 48 / 108 / 216. Celik's representative h then gives r32 = sqrt(108/48) = 1.5 but r21 = sqrt(216/108) = 1.414, not 1.5. Rerunning the code's own Celik fixed point with r21=1.414, r32=1.5 changes both GCIs. At 3.06 mm: p ~ 1.97 and GCI_fine ~ 0.92%, versus the reported 2.23 and 0.614%. At 3.60 mm: p ~ 1.68 and GCI_fine ~ 1.29%, versus the reported 1.95 and 0.838%. The published GCIs are understated by about one third, and the stated r = 1.5 is false.",
+        "fix": "Refine both directions by one ratio (e.g. ne_contact 8/16/32 with ne_thk 2/4/8), or pass r21 and r32 computed from the element counts. Then regenerate gci_306, gci_360 and the paper numbers."
+      },
+      {
+        "id": "B4",
+        "severity": "MEDIUM",
+        "location": "paper.typ abstract item (3) and the 'any unmeasured variation in tear-meniscus adhesion breaks two-reading identification completely' sentence vs lean/Projects/P02.lean:corollary_two_readings_two_nuisances_unidentifiable",
+        "witness": "The theorem requires c1*s2 - c2*s1 != 0, i.e. non-collinear nuisance sensitivities. It also places no sign or bound on eta' or t', so the witness can need eta' < 0 or an arbitrarily large t'. If s is parallel to c, the two nuisances merge into one and Cramer recovery still identifies P. If the nuisances are bounded, IOP is set-identified to a finite interval, by the same argument as single_applanation_sharp_interval. The claim of 'any variation' and 'completely' therefore exceeds the proved statement.",
+        "fix": "Qualify the text: point identification fails when sensitivities are non-collinear (c1 s2 != c2 s1) and nuisance ranges are unbounded. For bounded nuisances, state or prove the resulting compatible-IOP interval instead of claiming complete loss of identification."
+      }
+    ],
+    "advisories": [
+      "Contact-edge metrology: _contact_radius_from_u counts nodes with gap <= 5e-4 mm as in contact. For a membrane pressed flat by a frictionless plate, F = P*A_contact exactly, so the membrane benchmark's 14.31 mN (2.7% below A*P) implies a true r_c of about 1.509 mm, -1.4%. Bending would push F up, not down. 'max contact radius error 0.497%' is therefore bracketing self-consistency, not edge accuracy. Report force sensitivity to gap_tol, or define the edge from contact pressure / CDIS output.",
+      "The mesh is built at R = 7.80 mm as the unloaded geometry, with no stress-free (inverse) solve. The code's own estimator gives a loaded apex rise of ~0.06 mm for stiff/thick at 8.24 mmHg but ~0.86 mm for soft/thin at 36.9 mmHg, so the iso-GAT pair differ in loaded curvature, which keratometry would detect. Disclose that R values are unloaded radii.",
+      "There is no receipt in the artifacts for the 'zero warnings / standard axioms only' claim on OptoFormalCore.Identifiability and Projects.P02 (no #print axioms, no build log). lt_div_iff and div_lt_iff may raise deprecation warnings in Lean 4.12-era Mathlib. Add an axiom audit and build log.",
+      "Projects/P02FormalGenCert.lean is a rewritten derivative: namespace renamed and #print axioms lines stripped. Record its sha256 together with a reproducible transform check against certificate_sha256.",
+      "bridge_p02_candidate_matches_cramer claims equality with OptoFormalCore's formula but uses no OptoFormalCore symbol. Only bridge_p02_noisy_perturbation_bound actually consumes OptoFormalCore, so reword the paper's 'linking Candidate and map_0 directly to OptoFormalCore'.",
+      "The exact linear Lean bound is applied to a finite-difference linearization of a nonlinear FEM; structural bias varies with IOP across the sweep. State the local-linearization caveat wherever the bound is 'applied'.",
+      "Print Delta with units (mN^2/(mmHg*MPa)). Note that the single-reading 1.02 mmHg/mN uses the geometric a = 0.9805 mN/mmHg, while the FE gives a1 = 0.973.",
+      "Wording: the abstract says 'corneoscleral dome', but the model is a single-material clamped spherical cap. CAX8 is 8-node serendipity quadratic, not biquadratic.",
+      "The dry nominal structural bias of 13.94 mN (~14 mmHg) at CCT 550 um / E 0.30 MPa is never reconciled with manometric GAT agreement near normal CCT. Cite a source for the E range 0.20-0.45 MPa and discuss the missing tear-attraction term.",
+      "Hygiene: in expected.json, gci_fine_rel_max actually gates rel_change_21, not the GCI. The frozen-prediction limit 1e-12 is hardcoded instead of frozen in expected.json. Remove the 'Wait:' scratch comments and the post-construction mutation of objects[1]['conditions'] in formalgen_p02.py.",
+      "Citations: add CalculiX (Dhondt). Confirm that the FormalGen arXiv:2611.41809 ID resolves. Ehlers 1975 and Whitacre & Stein 1993 are clinical studies and reviews, not biomechanical models. The JAX vs Fraction check only exercises float arithmetic on synthetic inputs, so label it as such."
+    ],
+    "summary": "The shown Lean files are sound and non-vacuous: 8 core and 3 bridge theorems, no sorry or axiom. Unit factors, the Lam\u00e9 and coupon formulas, the 180x CAX8 factor and every audited paper number match the code and results.json, but the dual-applanation determinant and the 11.49 mmHg/mN amplification are not resolved above the solver's own contact-radius bracketing noise. Mesh verification is also misapplied (wrong r21; headline results on unverified coarser meshes) and the two-nuisance impossibility is overstated relative to the theorem, so the paper is blocked pending these surgical fixes."
+  }
+}

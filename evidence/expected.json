@@ -1,0 +1,25 @@
+{
+  "schema": "optoformal.expected.v1",
+  "project": "P02",
+  "tolerances": {
+    "frozen_analytical_abs_err_max": 1e-12,
+    "coupon_rel_err_max": 0.005,
+    "lame_sphere_rel_err_max": 0.01,
+    "membrane_limit_rel_err_max": 0.15,
+    "contact_radius_rel_err_max": 0.01,
+    "jacobian_contact_radius_rel_err_max": 0.0002,
+    "jacobian_det_snr_min": 10.0,
+    "gci_fine_rel_max": 0.025,
+    "gci_med_rel_max": 0.025,
+    "iso_gat_force_match_mN_max": 0.10,
+    "iso_gat_min_iop_gap_mmHg": 4.0,
+    "jax_rational_abs_err_mmHg_max": 1e-8
+  },
+  "frozen_analytical_predictions": {
+    "goldmann_area_mm2": 7.354154242788347,
+    "goldmann_mmHg_per_mN": 1.0199154805342625,
+    "goldmann_mN_per_mmHg": 0.980473401066694,
+    "imbert_fick_15mmHg_3p06mm_mN": 14.70710101600041,
+    "imbert_fick_15mmHg_3p60mm_mN": 20.355849157093992
+  }
+}

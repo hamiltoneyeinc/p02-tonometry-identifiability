@@ -37,6 +37,8 @@
   let g = data.at("gci_" + tag)
   fixed(100 * 1.25 * (g.f_coarse - g.f_medium) / g.f_medium / 3, 2)
 }
+#let gci_base_mN = fixed(float(R(data, "mesh_306_med_mN")) * float(R(data, "mesh_306_gci_med_pct")) / 100, 3)
+#let gci_extrap_mN = fixed(float(R(data, "iso_target_force_mN")) * float(R(data, "mesh_306_gci_med_pct")) / 100, 2)
 
 // The stored Jacobian forces must reproduce the headline determinant.
 #let slope(name, half_step) = {
@@ -113,7 +115,7 @@ The two-reading model maps true pressure $P$ and an effective corneal stiffness 
 $ F_1 = A_1 P + c_1 eta, quad F_2 = A_2 P + c_2 eta, quad
   hat(P) = (c_2 F_1 - c_1 F_2) / Delta, quad Delta = A_1 c_2 - A_2 c_1. $
 
-All quantities use SI units (Pa, N, and m²). FormalGen @marom2026 compiles chains of physical maps into Lean 4 proofs and audits their axioms. Its encoding requires $Delta > 0$, which labels the reading with the larger area and the lower ratio $c\/A$ as reading 1. The library theorem used below needs only $Delta != 0$.
+All quantities use SI units (Pa, N, and m²). FormalGen @marom2026 compiles chains of physical maps into Lean 4 proofs and audits their axioms. Its encoding requires $Delta > 0$, which for positive areas means $c_1 \/ A_1 < c_2 \/ A_2$ (in the numerical example below, this corresponds to listing the larger 3.60 mm diameter as reading 1). The library theorem used below needs only $Delta != 0$.
 
 Unmodified upstream FormalGen (commit `84c9d2a5`, Apache-2.0) accepts this model under Lean 4.12.0. The emitted artifact contains #R(data, "fg_num_theorems") theorems and audits the axioms of #R(data, "fg_num_axioms_audited") declarations, with no `sorry` and only the standard axioms `propext`, `Classical.choice`, and `Quot.sound`. These theorems cover definedness, domain preservation, nonempty domains, unit consistency, and equality with a frozen reference formula. They do not bound any clinical error.
 
@@ -161,9 +163,9 @@ A second nuisance such as tear-meniscus traction changes this conclusion. If its
 
 == Corneal Cap Model
 
-All simulations use CalculiX 2.21 @dhondt2004 with 8-node quadratic axisymmetric elements (CAX8) and geometric nonlinearity. The cornea is an unloaded spherical cap with anterior radius $R_0 = 7.80$ mm and Poisson's ratio 0.45, clamped at a 55° half-angle. Step 1 inflates the cap to the true IOP. Step 2 presses a flat prism against it through frictionless, unilateral, surface-to-surface contact. The prism is modeled as glass (70 GPa), which is effectively rigid beside the cornea, and contact pressure follows a linear penalty law.
+All simulations use CalculiX 2.21 @dhondt2004 with 8-node serendipity quadratic axisymmetric solid elements (CAX8) and geometric nonlinearity (`*STEP, NLGEOM`). Because CalculiX expands CAX8 elements to a 2° (1/180) axisymmetric wedge, full-circle axial forces are obtained by multiplying the wedge reaction force by 180 ($180 times "RF"_y$). The cornea is modeled as an isotropic, linear-elastic unloaded spherical cap with anterior radius $R_0 = 7.80$ mm and Poisson's ratio 0.45, clamped at a 55° half-angle. Step 1 inflates the cap to the true IOP. Step 2 presses a flat prism against it through frictionless, unilateral, surface-to-surface contact. The prism is modeled as glass (70 GPa), which is effectively rigid beside the cornea, and contact pressure follows a linear penalty law.
 
-Each run adjusts the prism displacement until the projected contact radius reaches its target, 1.53 mm for the 3.06 mm diameter or 1.80 mm for the 3.60 mm diameter. The contact edge is the interpolated point where the gap reaches 0.5 µm. Across all sweep runs, the largest relative radius error is #R(data, "max_contact_radius_rel_err_pct")% (gate #pct(gate("ccx_contact_radius_all_runs").limit)%).
+Each run brackets the prism displacement (with optional secant polish) until the projected contact radius reaches its target, 1.53 mm for the 3.06 mm diameter or 1.80 mm for the 3.60 mm diameter. The contact edge is the interpolated point where the gap reaches 0.5 µm. Across all sweep runs, the largest relative radius error is #R(data, "max_contact_radius_rel_err_pct")% (gate #pct(gate("ccx_contact_radius_all_runs").limit)%).
 
 The sweep covers #data.sweep_rows.len() combinations of CCT (450, 550, and 650 µm), modulus $E$ (0.20, 0.30, and 0.45 MPa), and true IOP (10, 15, 20, and 25 mmHg). The moduli are chosen to represent published corneal estimates @orssengo1999 @liu2005. The nominal cap has a CCT of 550 µm and $E = 0.30$ MPa.
 
@@ -179,7 +181,7 @@ The sweep covers #data.sweep_rows.len() combinations of CCT (450, 550, and 650 �
     table.header([*Check*], [*Computed quantity*], [*Reference*], [*Error (gate)*]),
     midrule,
     [Flat pressure coupon \ ($R = 1.53$ mm)],
-    [Full-circle reaction force],
+    [Full-circle reaction force ($180 times "RF"_y$)],
     [$p pi R^2$],
     [#R(data, "coupon_rel_err_pct")% (#pct(gate("ccx_pressure_coupon").limit)%)],
     [Thick-walled hemisphere],
@@ -199,7 +201,7 @@ The sweep covers #data.sweep_rows.len() combinations of CCT (450, 550, and 650 �
   caption: [Analytical checks of the numerical tools. The first three rows test CalculiX. The last row tests only the arithmetic of the interval and Cramer formulas and contains no corneal mechanics. The membrane row is the only one that combines inflation, contact, and large deformation.],
 ) <tbl:benchmarks>
 
-@tbl:mesh reports a three-mesh study of the nominal cap at 15 mmHg, following #cite(<celik2008>, form: "prose"). Each refinement doubles the number of elements in both directions, from 8×8×1 to 16×16×2 and 32×32×4. The notation gives the contact, peripheral, and thickness divisions, so the corneal meshes have 16, 64, and 256 elements. The force decreases monotonically toward its Richardson extrapolate at both diameters (@fig:noise(a)).
+@tbl:mesh reports a three-mesh study of the nominal cap at 15 mmHg, following #cite(<celik2008>, form: "prose"). Each refinement doubles the number of elements in both directions, from 8×8×1 to 16×16×2 and 32×32×4. The notation gives the contact, peripheral, and thickness divisions, so the corneal meshes have 16, 64, and 256 elements. The force decreases monotonically toward its Richardson extrapolate at both diameters (@tbl:mesh).
 
 #figure(
   table(
@@ -232,9 +234,9 @@ Every sweep, curvature, equal-force, and Jacobian run uses the working mesh. Its
 
 == Equal-Force Corneas
 
-The nominal cap at 25.00 mmHg requires #R(data, "iso_target_force_mN")~mN to reach the 3.06 mm diameter. We then search for the pressure at which the two extreme caps of the sweep need the same force, beyond the sweep range where necessary. The search accepts a force mismatch of 0.06 mN and a relative radius error of 0.2%. The stiff, thick cap (650 µm, 0.45 MPa) reaches #R(data, "iso_stiff_thick_force_mN")~mN at #R(data, "iso_stiff_thick_iop_mmHg")~mmHg. The soft, thin cap (450 µm, 0.20 MPa) reaches #R(data, "iso_soft_thin_force_mN")~mN at #R(data, "iso_soft_thin_iop_mmHg")~mmHg.
+The nominal cap at 25.00 mmHg requires #R(data, "iso_target_force_mN")~mN to reach the 3.06 mm diameter. We then use a secant/bisection search for the pressure at which the two extreme caps of the sweep need the same force, beyond the sweep range where necessary. The search accepts a force mismatch of 0.06 mN and a relative radius error of 0.2%. The stiff, thick cap (650 µm, 0.45 MPa) reaches #R(data, "iso_stiff_thick_force_mN")~mN at #R(data, "iso_stiff_thick_iop_mmHg")~mmHg. The soft, thin cap (450 µm, 0.20 MPa) reaches #R(data, "iso_soft_thin_force_mN")~mN at #R(data, "iso_soft_thin_iop_mmHg")~mmHg.
 
-These two forces differ by #R(data, "iso_force_diff_mN")~mN, yet the pressures differ by #R(data, "iso_iop_span_mmHg")~mmHg. The span runs from below the typical normal range to marked ocular hypertension. The force match is tighter than the accuracy of either force. The working-mesh GCI alone corresponds to about 0.3 mN, and the radius tolerance can add up to about 0.25 mN if force changes by at most 80 mN per millimeter of radius. Each effect amounts to well under 1 mmHg and is small beside the span.
+Each extreme cap stays within #R(data, "iso_force_diff_mN")~mN of the nominal target (maximum absolute deviation from #R(data, "iso_target_force_mN")~mN), yet the pressures differ by #R(data, "iso_iop_span_mmHg")~mmHg. The span runs from below the typical normal range to marked ocular hypertension. This target match is tighter than the expected accuracy of either force. At the nominal 15 mmHg baseline, the working-mesh GCI (#R(data, "mesh_306_gci_med_pct")%) corresponds to #gci_base_mN~mN; conditionally extrapolating that relative percentage to #R(data, "iso_target_force_mN")~mN gives roughly #gci_extrap_mN~mN (under 0.3 mN), since neither extreme cap underwent mesh refinement. The 0.2% radius tolerance can add up to about 0.25 mN if force changes by at most 80 mN per millimeter of radius. Under that conditional extrapolation, each force effect corresponds to a fraction of 1 mmHg at the geometric sensitivity (#R(data, "goldmann_mmHg_per_mN")~mmHg/mN) and remains small beside the #R(data, "iso_iop_span_mmHg")~mmHg span.
 
 The span describes two extreme modeled corneas at one force. It is neither a proved upper bound nor an expected patient-level error, and the dry isotropic cap inflates it by overstating corneal resistance. The caps also share an _unloaded_ radius. Inflation should steepen or flatten them differently, so keratometry of the loaded eye could partly separate the pair. We did not record the loaded curvatures and do not quantify this effect.
 
@@ -267,7 +269,7 @@ That exclusion matters because $Delta$ is a small difference between two large p
   caption: [Mesh convergence and the noise cost of a second reading, both for the nominal cap at 15 mmHg. (a) Dry force on three uniformly refined corneal meshes at the 3.06 and 3.60 mm diameters. Dashed lines mark the Richardson extrapolates. (b) Worst-case error of the recovered IOP when every force reading has the same error bound. One reading with the geometric sensitivity costs #R(data, "goldmann_mmHg_per_mN")~mmHg/mN and leaves the structural bias uncorrected. Two readings remove a linear stiffness effect but cost #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN. The shaded band (#R(data, "dual_noise_amp_lo") to #R(data, "dual_noise_amp_hi")~mmHg/mN) reflects contact-radius error only. The point marks a 0.5 mN bound.],
 ) <fig:noise>
 
-The error bound of `dual_applanation_recovery_and_bound` then gives the noise cost (@fig:noise(b)). Separating $P$ from $E$ raises the worst-case sensitivity by a factor of #amp_ratio, from #R(data, "goldmann_mmHg_per_mN") to #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN, with a bracketing band of #R(data, "dual_noise_amp_lo") to #R(data, "dual_noise_amp_hi")~mmHg/mN. A force or mires-endpoint error of ±0.5 mN per reading, equivalent to about 0.5 mmHg on a single reading, can shift the recovered IOP by up to ±#half_mn_swing~mmHg.
+@fig:noise(a) summarizes the three-mesh force convergence from @tbl:mesh, and @fig:noise(b) applies the error bound of `dual_applanation_recovery_and_bound` to the local Jacobian. Separating $P$ from $E$ raises the worst-case sensitivity by a factor of #amp_ratio, from #R(data, "goldmann_mmHg_per_mN") to #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN, with a bracketing band of #R(data, "dual_noise_amp_lo") to #R(data, "dual_noise_amp_hi")~mmHg/mN. A force or mires-endpoint error of ±0.5 mN per reading, equivalent to about 0.5 mmHg on a single reading, can shift the recovered IOP by up to ±#half_mn_swing~mmHg.
 
 The worst case requires errors of opposite sign in the two readings. An equal offset in both readings costs only #common_mode~mmHg/mN. Tear-meniscus variation adds a separate error. By the bounded-nuisance corollary, any traction whose sensitivities are not collinear with $(c_1, c_2)$ leaves an interval of possible pressures, however small the reading noise.
 
@@ -336,6 +338,6 @@ typst compile --root . --creation-timestamp 1797465600 paper/paper.typ paper/pap
 - The cited analysis of CCT correction used OHTS data. Version 1.0.0 also named the European Glaucoma Prevention Study.
 - Version 1.0.0 claimed a Lean build without warnings, which no released receipt records, and omitted two authors of the convergence reference @celik2008.
 
-The preserved `evidence/receipt.json` lists a PDF digest (`bd8b78fc...`) from an earlier build, which differs from the released v1.0.0 PDF (`64422564...`).
+The preserved `evidence/receipt.json` lists a PDF digest (`bd8b78fc...`) from an earlier build, which differs from the released v1.0.0 PDF (`64422564...`). References use author-year Harvard style with clickable DOI and arXiv links; historical PMIDs and Dhondt's ISBN are retained as structured metadata in `paper/refs.yml`.
 
-#bibliography("refs.bib", style: "harvard-cite-them-right", title: [References])
+#bibliography("refs.yml", style: "harvard-cite-them-right", title: [References])

@@ -1,0 +1,219 @@
+goldmann1957:
+  type: article
+  author:
+    - "Goldmann, Hans"
+    - "Schmidt, Theodor"
+  title: "Über Applanationstonometrie"
+  parent:
+    type: periodical
+    title: "Ophthalmologica"
+    volume: 134
+    issue: 4
+  date: 1957
+  page-range: 221-242
+  serial-number:
+    doi: "10.1159/000303213"
+    pmid: "13484216"
+
+ehlers1975:
+  type: article
+  author:
+    - "Ehlers, N."
+    - "Bramsen, T."
+    - "Sperling, S."
+  title: "Applanation tonometry and central corneal thickness"
+  parent:
+    type: periodical
+    title: "Acta Ophthalmologica"
+    volume: 53
+    issue: 1
+  date: 1975
+  page-range: 34-43
+  serial-number:
+    doi: "10.1111/j.1755-3768.1975.tb01135.x"
+    pmid: "1172910"
+
+whitacre1993:
+  type: article
+  author:
+    - "Whitacre, Marc M."
+    - "Stein, Richard"
+  title: "Sources of error with use of Goldmann-type tonometers"
+  parent:
+    type: periodical
+    title: "Survey of Ophthalmology"
+    volume: 38
+    issue: 1
+  date: 1993
+  page-range: 1-30
+  serial-number:
+    doi: "10.1016/0039-6257(93)90053-a"
+    pmid: "8235993"
+
+orssengo1999:
+  type: article
+  author:
+    - "Orssengo, G. J."
+    - "Pye, D. C."
+  title: "Determination of the true intraocular pressure and modulus of elasticity of the human cornea in vivo"
+  parent:
+    type: periodical
+    title: "Bulletin of Mathematical Biology"
+    volume: 61
+    issue: 3
+  date: 1999
+  page-range: 551-572
+  serial-number:
+    doi: "10.1006/bulm.1999.0102"
+    pmid: "17883231"
+
+doughty2000:
+  type: article
+  author:
+    - "Doughty, M. J."
+    - "Zaman, M. L."
+  title: "Human corneal thickness and its impact on intraocular pressure measures: a review and meta-analysis approach"
+  parent:
+    type: periodical
+    title: "Survey of Ophthalmology"
+    volume: 44
+    issue: 5
+  date: 2000
+  page-range: 367-408
+  serial-number:
+    doi: "10.1016/s0039-6257(00)00110-7"
+    pmid: "10734239"
+
+kaufmann2004:
+  type: article
+  author:
+    - "Kaufmann, C."
+    - "Bachmann, L. M."
+    - "Thiel, M. A."
+  title: "Comparison of dynamic contour tonometry with Goldmann applanation tonometry"
+  parent:
+    type: periodical
+    title: "Investigative Ophthalmology & Visual Science"
+    volume: 45
+    issue: 9
+  date: 2004
+  page-range: 3118-3121
+  serial-number:
+    doi: "10.1167/iovs.04-0018"
+    pmid: "15326129"
+
+dhondt2004:
+  type: book
+  author:
+    - "Dhondt, G."
+  title: "The Finite Element Method for Three-Dimensional Thermomechanical Applications"
+  publisher: "John Wiley & Sons"
+  date: 2004
+  serial-number:
+    isbn: "978-0-470-85752-6"
+    doi: "10.1002/0470021217"
+
+liu2005:
+  type: article
+  author:
+    - "Liu, Jun"
+    - "Roberts, Cynthia J."
+  title: "Influence of corneal biomechanical properties on intraocular pressure measurement: quantitative analysis"
+  parent:
+    type: periodical
+    title: "Journal of Cataract and Refractive Surgery"
+    volume: 31
+    issue: 1
+  date: 2005
+  page-range: 146-155
+  serial-number:
+    doi: "10.1016/j.jcrs.2004.09.031"
+    pmid: "15721707"
+
+luce2005:
+  type: article
+  author:
+    - "Luce, D. A."
+  title: "Determining in vivo biomechanical properties of the cornea with an ocular response analyzer"
+  parent:
+    type: periodical
+    title: "Journal of Cataract and Refractive Surgery"
+    volume: 31
+    issue: 1
+  date: 2005
+  page-range: 156-162
+  serial-number:
+    doi: "10.1016/j.jcrs.2004.10.044"
+    pmid: "15721708"
+
+celik2008:
+  type: article
+  author:
+    - "Celik, Ismail B."
+    - "Ghia, Urmila"
+    - "Roache, Patrick J."
+    - "Freitas, Christopher J."
+    - "Coleman, Hugh W."
+    - "Raad, Peter E."
+  title: "Procedure for estimation and reporting of uncertainty due to discretization in CFD applications"
+  parent:
+    type: periodical
+    title: "Journal of Fluids Engineering"
+    volume: 130
+    issue: 7
+  date: 2008
+  page-range: "078001"
+  serial-number:
+    doi: "10.1115/1.2960953"
+
+brandt2012:
+  type: article
+  author:
+    - "Brandt, J. D."
+    - "Gordon, M. O."
+    - "Gao, F."
+    - "Beiser, J. A."
+    - "Miller, J. P."
+    - "Kass, M. A."
+    - "Ocular Hypertension Treatment Study Group"
+  title: "Adjusting intraocular pressure for central corneal thickness does not improve prediction models for primary open-angle glaucoma"
+  parent:
+    type: periodical
+    title: "Ophthalmology"
+    volume: 119
+    issue: 3
+  date: 2012
+  page-range: 437-442
+  serial-number:
+    doi: "10.1016/j.ophtha.2011.03.018"
+    pmid: "21705084"
+
+joda2016:
+  type: article
+  author:
+    - "Joda, A. A."
+    - "Shervin, M. M. S."
+    - "Kook, D."
+    - "Elsheikh, A."
+  title: "Development and validation of a correction equation for Corvis tonometry"
+  parent:
+    type: periodical
+    title: "Computer Methods in Biomechanics and Biomedical Engineering"
+    volume: 19
+    issue: 9
+  date: 2016
+  page-range: 943-953
+  serial-number:
+    doi: "10.1080/10255842.2015.1077515"
+    pmid: "27049961"
+
+marom2026:
+  type: misc
+  author:
+    - "Marom, Lee"
+    - "Buehler, Markus J."
+  title: "FormalGen: Agentic formalization and verification of physical mechanisms for compositional design"
+  publisher: "arXiv:2611.41809, posted November 30, 2026"
+  date: 2026
+  url: "https://arxiv.org/abs/2611.41809"
+  note: "Code: https://github.com/lamm-mit/FormalGen (Apache-2.0)"

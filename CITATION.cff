@@ -4,7 +4,10 @@ title: "Formal Identifiability Bounds and Nonlinear Finite-Element Ambiguity Ana
 authors:
   - family-names: Hamilton
     given-names: Christopher
+    orcid: "https://orcid.org/0009-0007-5367-8615"
     email: christopherhamiltonresearch@gmail.com
-version: 1.0.0
-date-released: 2026-12-09
+version: 1.1.0
+date-released: 2026-12-17
+doi: "10.5281/zenodo.25330970"
+repository-code: "https://github.com/hamiltoneyeinc/p02-tonometry-identifiability"
 license: Apache-2.0

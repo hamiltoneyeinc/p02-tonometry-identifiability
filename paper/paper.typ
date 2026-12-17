@@ -1,16 +1,77 @@
-#import "opto_paper.typ": opto_paper, R
+// Compile from the repository root: typst compile --root . --creation-timestamp 1797465600 paper/paper.typ paper/paper.pdf
+#import "opto_paper.typ": opto_paper, R, doi_link, toprule, midrule, bottomrule
 
 #let data = json("../evidence/results.json")
-#let half_mn_swing = calc.round(0.5 * float(data.at("dual_noise_amp_mmHg_per_mN")), digits: 2)
-#let amp_ratio = calc.round(float(data.at("dual_noise_amp_mmHg_per_mN")) / float(data.at("goldmann_mmHg_per_mN")), digits: 1)
-#let gci_med_bias = calc.round(float(data.at("mesh_306_med_mN")) - float(data.at("imbert_fick_15_306_mN")), digits: 2)
+#let expected = json("../evidence/expected.json")
+
+// Gate limits come from the receipts. A missing or repeated gate aborts compilation.
+#let gate(check_id) = {
+  let hits = data.checks.filter(c => c.check_id == check_id)
+  assert.eq(hits.len(), 1, message: "Gate not found exactly once in receipts: " + check_id)
+  hits.first()
+}
+#let pct(x) = calc.round(100 * x, digits: 4)
+#let pow10(x) = $10^(#int(calc.round(calc.log(x))))$
+#let sci(value) = {
+  let (mantissa, exponent) = value.split("e")
+  $#mantissa times 10^(#int(exponent))$
+}
+#let signed(value) = value.replace("-", "−")
+
+// Print the magnitude of a stored float with a fixed number of decimals.
+#let fixed(x, digits) = {
+  let unit = calc.pow(10, digits)
+  let scaled = int(calc.round(calc.abs(x) * unit))
+  let fraction = str(calc.rem(scaled, unit))
+  str(calc.quo(scaled, unit)) + "." + "0" * (digits - fraction.len()) + fraction
+}
+
+// Values derived from the receipts.
+#let noise_amp = float(R(data, "dual_noise_amp_mmHg_per_mN"))
+#let half_mn_swing = fixed(0.5 * noise_amp, 2)
+#let amp_ratio = fixed(noise_amp / float(R(data, "goldmann_mmHg_per_mN")), 1)
+#let gci_med_bias = fixed(float(R(data, "mesh_306_med_mN")) - float(R(data, "imbert_fick_15_306_mN")), 2)
+#let geometric_slope = fixed(expected.frozen_analytical_predictions.goldmann_mN_per_mmHg, 4)
+#let base_row = data.sweep_rows.find(r => r.cct_mm == 0.55 and r.E_mpa == 0.3 and r.iop_mmHg == 15.0)
+#let gci_working_p2(tag) = {
+  let g = data.at("gci_" + tag)
+  fixed(100 * 1.25 * (g.f_coarse - g.f_medium) / g.f_medium / 3, 2)
+}
+
+// The stored Jacobian forces must reproduce the headline determinant.
+#let slope(name, half_step) = {
+  let runs = data.jacobian_runs
+  (runs.at(name + "_hi").force_mN - runs.at(name + "_lo").force_mN) / (2 * half_step)
+}
+#let (a1, a2) = (slope("f306_p", 4.0), slope("f360_p", 4.0))
+#let (c1, c2) = (slope("f306_e", 0.08), slope("f360_e", 0.08))
+#let det = a1 * c2 - a2 * c1
+#assert.eq(fixed(det, 3), R(data, "dual_det_abs"))
+#assert(det < 0)
+#let common_mode = fixed((c2 - c1) / det, 2)
+// Largest equal relative error in all four sensitivities that cannot change the determinant sign, rounded down.
+#let product_ratio = calc.sqrt((a2 * c1) / (a1 * c2))
+#let sign_margin = calc.floor(1000 * (product_ratio - 1) / (product_ratio + 1)) / 10
+
+// Theorem counts come from the Lean sources and must match the receipts. All numerical gates must pass.
+#let count_lines(path, prefix) = read(path).matches(regex("(?m)^" + prefix + " ")).len()
+#assert.eq(count_lines("../lean/FormalGenP02Certificate.lean", "theorem"), data.fg_num_theorems)
+#assert.eq(count_lines("../lean/FormalGenP02Certificate.lean", "#print axioms"), data.fg_num_axioms_audited)
+#assert.eq(count_lines("../lean/OptoFormalCore/Identifiability.lean", "theorem"), data.core_p02_theorems)
+#assert.eq(count_lines("../lean/Projects/P02.lean", "theorem"), data.bridge_p02_theorems)
+#assert(data.checks.all(c => c.passed))
 
 #show: opto_paper.with(
   title: "Formal Identifiability Bounds and Nonlinear Finite-Element Ambiguity Analysis for Goldmann Applanation Tonometry",
-  subtitle: "Machine-Checked Single- and Dual-Applanation Theorems Coupled with Nonlinear Axisymmetric Corneal-Cap Simulations",
+  running_title: "Identifiability Bounds for Goldmann Applanation Tonometry",
+  subtitle: [Machine-Checked Single- and Dual-Applanation Theorems Coupled with Nonlinear Axisymmetric Corneal-Cap Simulations],
   authors: ("Christopher Hamilton, O.D.",),
-  affiliations: ("Hamilton Eye, Brandon, Florida, USA", "christopherhamiltonresearch@gmail.com"),
-  date: "December 9, 2026",
+  affiliations: ("Hamilton Eye, Brandon, Florida, USA",),
+  orcid: "0009-0007-5367-8615",
+  email: "christopherhamiltonresearch@gmail.com",
+  date: "December 17, 2026 (v1.1.0; first released December 9, 2026)",
+  doi: "10.5281/zenodo.25330970",
+  concept_doi: "10.5281/zenodo.25052792",
   keywords: (
     "Goldmann applanation tonometry",
     "intraocular pressure",
@@ -22,128 +83,259 @@
     "finite-element modeling",
   ),
   abstract: [
-    Single-reading Goldmann applanation tonometry (GAT) measures one net contact force at a fixed 3.06 mm diameter (projected area #R(data, "goldmann_area_mm2") mm², fixed-area pressure sensitivity #R(data, "goldmann_mmHg_per_mN") mmHg/mN) while corneal bending rigidity and tear-meniscus capillary traction act as unmeasured nuisances. Pooled analyses from the Ocular Hypertension Treatment Study (OHTS) and European Glaucoma Prevention Study (EGPS) showed that applying additive central corneal thickness (CCT) correction formulas to GAT did not improve primary open-angle glaucoma prediction models, even as thin CCT remained an independent risk factor (Brandt et al., 2012). Rather than proposing another empirical correction nomogram, we combine machine-checked formal proofs in Lean 4.12.0 (via FormalGen; Marom & Buehler, 2026) with a nonlinear axisymmetric CalculiX finite-element (`CAX8` 8-node serendipity quadratic, large-deformation unilateral contact) clamped corneal cap to establish exact static-applanation inverse identifiability boundaries. FormalGen verifies a 2-map dual-applanation force-balance and Cramer-inversion proof artifact (#R(data, "fg_num_theorems") theorems; #R(data, "fg_num_axioms_audited") audited declarations, zero unproved axioms), which we bridge directly in Lean (#R(data, "bridge_p02_theorems") bridge and corollary theorems) to #R(data, "core_p02_theorems") core identifiability theorems proving: (1) sharp single-reading compatible IOP intervals and unique minimax optimality of the midpoint estimator; (2) necessary and sufficient 2×2 Jacobian rank conditions and worst-case force-noise amplification for dual-applanation recovery; and (3) exact loss of point identification under two static readings whenever a second independent nuisance (e.g., tear-meniscus traction) has non-collinear sensitivities ($c_1 s_2 != c_2 s_1$), reducing recovery to a proved set-identified interval when that nuisance is bounded. In CalculiX simulations—verified against a flat pressure coupon (#R(data, "coupon_rel_err_pct")% error), exact thick-wall Lamé hemisphere (#R(data, "lame_in_err_pct")% inner, #R(data, "lame_out_err_pct")% outer), thin-membrane Imbert-Fick limit (#R(data, "membrane_rel_err_pct")% vs. #R(data, "imbert_fick_15_306_mN") mN), and uniform $r = 2.0$ 3-mesh refinement at 15 mmHg (`8×8×1 → 16×16×2 → 32×32×4`, fine GCI #R(data, "mesh_306_gci_pct")% at 3.06 mm and #R(data, "mesh_360_gci_pct")% at 3.60 mm; working `16×16×2` mesh GCI #R(data, "mesh_306_gci_med_pct")% / #R(data, "mesh_360_gci_med_pct")%)—pairing the extreme phenotype corners of the dry isotropic cap (stiff/thick: CCT 650 µm, $E = 0.45$ MPa at #R(data, "iso_stiff_thick_iop_mmHg") mmHg vs. soft/thin: CCT 450 µm, $E = 0.20$ MPa at #R(data, "iso_soft_thin_iop_mmHg") mmHg) produces identical dry 3.06 mm applanation force (≈#R(data, "iso_target_force_mN") mN), witnessing a #R(data, "iso_iop_span_mmHg") mmHg dry-model upper-bound overlap span. Tight-bracketed (≤#R(data, "jac_max_contact_radius_rel_err_pct")% contact-radius residual) dual-applanation finite differences (3.06 mm and 3.60 mm, ±4.0 mmHg, ±0.08 MPa) resolve a nonzero local determinant ($Delta = #R(data, "dual_det") plus.minus #R(data, "dual_det_uncert")$ mN²/(mmHg·MPa), SNR #R(data, "dual_det_snr")×) while magnifying per-reading force noise #amp_ratio× to #R(data, "dual_noise_amp_mmHg_per_mN") mmHg/mN (bracketing band #R(data, "dual_noise_amp_lo")–#R(data, "dual_noise_amp_hi") mmHg/mN; ±#half_mn_swing mmHg per ±0.5 mN reading noise) under local linearization.
-  ],
-  epistemic_note: [
-    Lean 4 proves exact mathematical, dimensional, and identifiability theorems for static linear and bounded-bias applanation force-balance models (distinct from dynamic contour or time-resolved air-puff tonometry). CalculiX simulations verify numerical mechanics against analytical solutions and quantify nonlinear forward force ambiguity in an isotropic linear-elastic axisymmetric clamped corneal cap with unloaded reference anterior radius $R_0 = 7.80$ mm. Neither establishes a patient-specific clinical IOP correction formula: real corneas are anisotropic, hyperelastic, and viscoelastic with compliant scleral support and variable tear-meniscus capillary traction. Physical translation requires pressure-controlled corneal phantom bench testing or paired in-vivo manometry.
+    Goldmann applanation tonometry infers intraocular pressure (IOP) from one contact force, but corneal stiffness and tear-meniscus traction also contribute to that force. We ask when static force readings determine the true IOP. Machine-checked proofs in Lean 4 give the exact interval of pressures compatible with one reading, the best estimator on that interval, and a bound on error propagation when readings at two contact diameters are combined. They also show that two readings cannot identify IOP when a second independent and unconstrained nuisance acts. We couple these theorems to nonlinear finite-element simulations of a dry, isotropic, clamped corneal cap. A stiff, thick cap at #R(data, "iso_stiff_thick_iop_mmHg")~mmHg and a soft, thin cap at #R(data, "iso_soft_thin_iop_mmHg")~mmHg need nearly the same force (about #R(data, "iso_target_force_mN")~mN) to reach the 3.06 mm diameter. Adding a reading at 3.60 mm separates pressure from stiffness in the local linear model. However, worst-case sensitivity to force error rises by a factor of #amp_ratio, to #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN, so errors of 0.5 mN per reading can shift the recovered IOP by up to #half_mn_swing~mmHg. The dry model overstates corneal resistance, and the #R(data, "iso_iop_span_mmHg")~mmHg span between the two extreme caps is not a typical clinical error. The study gives no patient-specific IOP correction formula. Clinical translation requires pressure-controlled phantom tests or paired in-vivo manometry.
   ],
 )
 
 = Introduction
 
-Goldmann applanation tonometry (Goldmann & Schmidt, 1957) remains the clinical reference standard for intraocular pressure (IOP) assessment in glaucoma diagnosis and management. Yet decades of clinical manometric investigations (Ehlers et al., 1975), error analyses and meta-analyses (Whitacre & Stein, 1993; Doughty & Zaman, 2000), and biomechanical shell or finite-element models (Orssengo & Pye, 1999; Liu & Roberts, 2005) have documented how central corneal thickness (CCT), corneal curvature, stromal elastic modulus, and tear-meniscus capillary attraction confound the single measured force. Crucially, pooled analyses of the Ocular Hypertension Treatment Study (OHTS) and European Glaucoma Prevention Study (EGPS) demonstrated that adjusting GAT readings with published CCT correction algorithms did not improve prediction models for primary open-angle glaucoma, even as thin CCT remained an independent risk factor (Brandt et al., 2012), reinforcing clinical consensus against routine additive CCT correction tables.
+Goldmann applanation tonometry (GAT) @goldmann1957 remains the clinical reference standard for intraocular pressure (IOP) in glaucoma care. The instrument measures one net force at a fixed 3.06 mm contact diameter. Manometric studies @ehlers1975, error analyses and meta-analyses @whitacre1993 @doughty2000, and shell or finite-element models @orssengo1999 @liu2005 show that this force also depends on central corneal thickness (CCT), corneal curvature, stromal elastic modulus, and tear-meniscus traction.
 
-To mitigate corneal confounding, newer clinical instruments move outside Goldmann's static flat-applanation force balance—including dynamic contour tonometry (DCT), which matches corneal curvature with an embedded pressure sensor (Kaufmann et al., 2004), and dynamic air-puff systems such as the Ocular Response Analyzer (corneal hysteresis and IOPcc; Luce, 2005) and Corvis ST (biomechanically corrected bIOP from Scheimpflug deformation imaging; Joda et al., 2016). Because those instruments exploit contour-matching or time-resolved viscoelastic deformation signals, their inverse problem differs fundamentally from static force-balance applanation. Within static applanation itself, however, a persistent conceptual gap separates _forward biomechanical modeling_ (predicting applanation force given known IOP and corneal parameters) from _inverse identifiability_ (determining whether true IOP can be uniquely recovered from static force readings alone).
+Correcting the reading for thickness alone has not solved the problem. In the Ocular Hypertension Treatment Study (OHTS), adjusting GAT readings with published CCT formulas did not improve prediction models for primary open-angle glaucoma, even though thin CCT remained an independent risk factor @brandt2012. This finding supports the clinical consensus against routine additive CCT correction tables.
 
-At Goldmann's 3.06 mm applanation diameter, the projected area is $A = pi (1.53 "mm")^2 approx$ #R(data, "goldmann_area_mm2") mm². Because pressure contributes $a = A dot 133.322387415 "Pa/mmHg" approx 0.9805 "mN/mmHg"$ at fixed area, every 1 mN of unmeasured corneal bending resistance or tear-meniscus pull mimics #R(data, "goldmann_mmHg_per_mN") mmHg of intraocular pressure. Here we formalize the static single- and dual-applanation inverse identifiability problem in Lean 4.12.0 using unmodified FormalGen (Marom & Buehler, 2026) and couple the proved bounds to an independent, nonlinear CalculiX finite-element corneal-cap study (Dhondt, 2004).
+Newer instruments leave the static force balance. Dynamic contour tonometry (DCT) matches the corneal contour around an embedded pressure sensor @kaufmann2004. The Ocular Response Analyzer (ORA) @luce2005 and the Corvis ST @joda2016 use time-resolved responses to an air puff to report corrected pressures (IOPcc and bIOP). Their inverse problems differ from the one studied here.
 
-= Machine-Checked Identifiability Theorems (Lean 4.12.0 + FormalGen)
+Within static applanation, a gap separates _forward modeling_ from _inverse identifiability_. Forward models predict the force when IOP and corneal properties are known. Identifiability asks whether force readings alone determine the true IOP. At the 3.06 mm diameter, the projected area is $A = pi (1.53 "mm")^2 approx$ #R(data, "goldmann_area_mm2")~mm². Pressure therefore contributes about #geometric_slope~mN/mmHg, and 1 mN of unmeasured force shifts the inferred IOP by #R(data, "goldmann_mmHg_per_mN")~mmHg. Corneal resistance raises the inferred value, whereas tear-meniscus traction lowers it.
 
-== FormalGen Dual-Applanation Verification and Direct Lean Bridge
+We formalize the static inverse problem for one and two readings in Lean 4 and couple the theorems to an independent nonlinear finite-element study. @fig:ambiguity previews the main numerical result. Very different pressures can require almost the same contact force when corneal thickness and stiffness are unknown.
 
-In exact SI units (`Pa`, `N`, `m²`), we encode a two-map static composition mapping true intraocular pressure and effective corneal stiffness $(P, eta)$ to dual applanation forces $(F_1, F_2) = (A_1 P + c_1 eta, A_2 P + c_2 eta)$ and back through Cramer's rule $hat(P) = (c_2 F_1 - c_1 F_2)/(A_1 c_2 - A_2 c_1)$ on the non-singular domain $Delta = A_1 c_2 - A_2 c_1 > 0$ (achieved without loss of generality by labeling the larger-area, lower-$c/A$ reading as index 1; our core Lean theorem `dual_applanation_recovery_and_bound` holds for any $Delta != 0$). Unmodified upstream FormalGen (Apache-2.0) compiles and audits #R(data, "fg_num_theorems") theorems and #R(data, "fg_num_axioms_audited") declarations with zero unproved placeholders (`sorry`) and standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`) only. A companion Lean module imports the emitted proof artifact directly via a SHA-256-verified namespace wrapper and proves #R(data, "bridge_p02_theorems") bridge and corollary theorems invoking the shared identifiability core.
+#figure(
+  image("figures/fig1_equal_force.pdf", width: 100%),
+  caption: [Simulated force for a dry, isotropic, clamped corneal cap. (a) Force at 3.06 mm against true IOP for a stiff, thick cap (650 µm, 0.45 MPa), a nominal cap (550 µm, 0.30 MPa), and a soft, thin cap (450 µm, 0.20 MPa). Diamonds mark three solutions near #R(data, "iso_target_force_mN")~mN, at #R(data, "iso_stiff_thick_iop_mmHg"), 25.00, and #R(data, "iso_soft_thin_iop_mmHg")~mmHg. The outer two pressures span #R(data, "iso_iop_span_mmHg")~mmHg. Dashed segments join them to the sweep, which covers 10 to 25 mmHg. The dash-dotted line is the force from pressure alone, $A dot P$. (b) Structural bias, the dry force minus $A dot P$, against central corneal thickness at 15 mmHg. Colors encode the modulus in both panels. The model omits tear-meniscus traction, so these forces are not Goldmann dial readings.],
+) <fig:ambiguity>
 
-== Core Identifiability Theorems and Clinical Corollaries
+= Identifiability Theorems
 
-All #R(data, "core_p02_theorems") core theorems and #R(data, "bridge_p02_theorems") bridge/corollary theorems compile in Lean 4.12.0 with zero warnings and standard axioms only (Table 1).
+== Force-Balance Encoding
+
+The two-reading model maps true pressure $P$ and an effective corneal stiffness $eta$ to two contact forces. Cramer's rule then recovers the pressure:
+
+$ F_1 = A_1 P + c_1 eta, quad F_2 = A_2 P + c_2 eta, quad
+  hat(P) = (c_2 F_1 - c_1 F_2) / Delta, quad Delta = A_1 c_2 - A_2 c_1. $
+
+All quantities use SI units (Pa, N, and m²). FormalGen @marom2026 compiles chains of physical maps into Lean 4 proofs and audits their axioms. Its encoding requires $Delta > 0$, which labels the reading with the larger area and the lower ratio $c\/A$ as reading 1. The library theorem used below needs only $Delta != 0$.
+
+Unmodified upstream FormalGen (commit `84c9d2a5`, Apache-2.0) accepts this model under Lean 4.12.0. The emitted artifact contains #R(data, "fg_num_theorems") theorems and audits the axioms of #R(data, "fg_num_axioms_audited") declarations, with no `sorry` and only the standard axioms `propext`, `Classical.choice`, and `Quot.sound`. These theorems cover definedness, domain preservation, nonempty domains, unit consistency, and equality with a frozen reference formula. They do not bound any clinical error.
+
+The companion module `Projects.P02` imports the emitted artifact through a namespace wrapper whose text transformation is checked by SHA-256. It proves #R(data, "bridge_p02_theorems") further theorems. Two bridges apply the shared library to FormalGen's emitted objects. One proves exact noiseless recovery on `Candidate` and `map_0`, and the other bounds the recovery error when noise is added to `map_0`. The remaining two are corollaries on real-valued inputs, proved directly from the force equations.
+
+== Core Results
+
+The shared library `OptoFormalCore` supplies #R(data, "core_p02_theorems") identifiability theorems. @tbl:theorems states these theorems with the four companion results. In the single-reading model, $a > 0$ is the pressure sensitivity, $b$ is the unmeasured corneal and tear bias, and $e$ is the reading error.
 
 #figure(
   table(
-    columns: (31%, 69%),
-    inset: 5pt,
-    stroke: 0.4pt + luma(170),
-    fill: (x, y) => if y == 0 { rgb("#e9eff5") } else { none },
-    [*Theorem Group*], [*Exact Formal Statement & Clinical Meaning*],
-    [Goldmann Area & Force Sensitivity \ #text(size: 7.4pt)[`goldmann_area_bounds`, `goldmann_mmHg_per_mN_bounds`]], [From Mathlib $pi$ bounds: $7.3541 < A < 7.3542$ mm² and $1.0199 < 1000 / (A C) < 1.0200$ mmHg/mN ($C = 133.3224$ Pa/mmHg in Lean; NIST $133.322387415$ Pa/mmHg in Python/CalculiX, agreeing to $10^(-7)$ relative).],
-    [Sharp Single-Reading Ambiguity Interval \ #text(size: 7.4pt)[`single_applanation_sharp_interval`]], [For $F = a P + b + e$ with $a > 0$, unmeasured biomechanical/tear bias $b in [b_-, b_+]$, and reading noise $abs(e) <= epsilon$, the set of compatible true IOPs is *exact*: $[(F - b_+ - epsilon)/a, (F - b_- + epsilon)/a]$.],
-    [Minimax Midpoint & Equal-Force Witness \ #text(size: 7.4pt)[`midpoint_minimax_optimal`, `equal_force_distinct_iop`]], [The interval midpoint uniquely minimizes worst-case error (optimal half-width $(b_+ - b_- + 2 epsilon)/(2 a)$); whenever $b_- < b_+$ or $epsilon > 0$, distinct true IOPs $P_1 != P_2$ yield the exact same applanation force $F$.],
-    [Dual-Applanation Recovery & Noise Bound \ #text(size: 7.4pt)[`dual_applanation_recovery_and_bound` + FormalGen bridges]], [For two static applanation diameters with $Delta = a_1 c_2 - a_2 c_1 != 0$, Cramer recovery satisfies $abs(hat(P) - P) <= (abs(c_2) abs(e_1) + abs(c_1) abs(e_2)) / abs(Delta)$. Two bridge theorems apply this exact identity and perturbation bound directly to FormalGen's emitted `Candidate` and `map_0`.],
-    [Singular Dual-Reading Failure \ #text(size: 7.4pt)[`dual_applanation_singular_failure`]], [When $Delta = 0$ and $(a_1, a_2) != (0, 0)$, true pressure is unidentifiable *if and only if* $(c_1, c_2) != (0, 0)$.],
-    [Two-Nuisance Impossibility & Bounded Tear Bias \ #text(size: 7.4pt)[`linear_row_space_unidentifiable`, `corollary_two_readings_*`]], [In $F = P a + B theta$, if $a in "im"(B)$ then distinct pressures yield identical forces. Under two static readings with stiffness $eta$ and tear-meniscus traction $t$: (i) when sensitivities are non-collinear ($c_1 s_2 != c_2 s_1$) and ranges are unconstrained, point identification fails; (ii) when $t in [t_-, t_+]$ is bounded, Cramer's estimator incurs exact bias $kappa t$ with $kappa = (c_2 s_1 - c_1 s_2)/Delta$, leaving a set-identified interval of width $abs(kappa)(t_+ - t_-)$ that vanishes only when $s parallel c$.],
+    columns: (2.35in, 1fr),
+    align: left + top,
+    toprule,
+    table.header([*Lean theorem*], [*Proved statement*]),
+    midrule,
+    [`goldmann_area_bounds` \ `goldmann_mmHg_per_mN_bounds`],
+    [From Mathlib bounds on $pi$, $7.3541 < A < 7.3542$ mm² and $1.0199 < 1000\/(A C) < 1.0200$ mmHg/mN. Lean uses $C = 133.3224$ Pa/mmHg. The numerical code uses the more precise 133.322387415 Pa/mmHg, which agrees within a relative difference of $10^(-7)$.],
+    [`single_applanation_sharp_interval`],
+    [For $F = a P + b + e$ with $b_- <= b <= b_+$ and $abs(e) <= epsilon$, the set of compatible pressures is exactly $[(F - b_+ - epsilon)\/a, (F - b_- + epsilon)\/a]$.],
+    [`midpoint_minimax_optimal`],
+    [The midpoint of an interval is the unique estimate that minimizes the worst-case error. For the interval above, that error is $(b_+ - b_- + 2 epsilon)\/(2 a)$.],
+    [`equal_force_distinct_iop`],
+    [Whenever $b_- < b_+$ or $epsilon > 0$, two distinct pressures $P_1 != P_2$ are compatible with the same force $F$.],
+    [`dual_applanation_recovery_and_bound` \ `bridge_p02_candidate_matches_cramer` \ `bridge_p02_noisy_perturbation_bound`],
+    [If $Delta = a_1 c_2 - a_2 c_1 != 0$, then $hat(P) - P = (c_2 e_1 - c_1 e_2)\/Delta$ and $abs(hat(P) - P) <= (abs(c_2) abs(e_1) + abs(c_1) abs(e_2))\/abs(Delta)$. The bridges transfer noiseless recovery and the error bound to FormalGen's emitted objects.],
+    [`dual_applanation_singular_failure`],
+    [If $Delta = 0$ and $(a_1, a_2) != (0, 0)$, distinct pressures can produce identical force pairs if and only if $(c_1, c_2) != (0, 0)$.],
+    [`linear_row_space_unidentifiable`],
+    [For $F = P a + B theta$ with any number of readings and nuisances, if $a in "im"(B)$ then every pressure shares its readings with a different pressure.],
+    [`corollary_two_readings_` \ #h(1em)`two_nuisances_unidentifiable`],
+    [With stiffness $eta$ and a second nuisance $t$ of sensitivity $(s_1, s_2)$, two readings cannot identify $P$ when $c_1 s_2 != c_2 s_1$ and both nuisance ranges are unconstrained.],
+    [`corollary_two_readings_` \ #h(1em)`bounded_nuisance_bias`],
+    [If $Delta != 0$ and $t_- <= t <= t_+$, then $hat(P) - P = kappa t$ with $kappa = (c_2 s_1 - c_1 s_2)\/Delta$. The estimate lies within $abs(kappa)(t_+ - t_-)\/2$ of $P + kappa (t_- + t_+)\/2$.],
+    bottomrule,
   ),
-  caption: [Machine-checked Lean 4.12.0 static-applanation identifiability theorems and FormalGen bridge corollaries (zero `sorry`; standard axioms only).],
-)
+  caption: [Machine-checked identifiability theorems for static applanation (Lean 4.12.0). Names that begin with `bridge` or `corollary` belong to the companion module, and all others belong to the shared library. Every proof uses standard axioms only and contains no `sorry`.],
+) <tbl:theorems>
 
-= Nonlinear CalculiX Corneal-Cap Finite-Element Study
+For a single reading, ambiguity is therefore not a defect of one estimator. Any spread in the unmeasured bias leaves an interval of pressures that the force cannot separate, and the midpoint only minimizes the worst case. For two readings, $Delta != 0$ is sufficient to recover $P$ when stiffness is the only nuisance. When $Delta = 0$ and at least one pressure sensitivity is nonzero, recovery fails exactly when stiffness affects at least one of the readings.
 
-All finite-element runs executed CalculiX (`ccx 2.21`; Dhondt, 2004) in an isolated deterministic environment using 8-node serendipity quadratic axisymmetric solid elements (`CAX8`), geometric nonlinearity (`*STEP, NLGEOM`), preinflation to true IOP in Step 1 on an unloaded spherical corneal cap (reference anterior radius $R_0 = 7.80$ mm, Poisson's ratio $nu = 0.45$, limbus clamped at $55 degree$ half-angle), and frictionless unilateral surface-to-surface contact against a rigid flat prism in Step 2 bracketed to the target projected contact radius (1.53 mm for 3.06 mm GAT; 1.80 mm for 3.60 mm dual applanation).
+A second nuisance such as tear-meniscus traction changes this conclusion. If its range is bounded and stiffness is unconstrained, the compatible pressures form an interval of width $abs(kappa)(t_+ - t_-)$. Lean proves the bias identity and the containment in the last row of @tbl:theorems. That every point of the interval is attained follows by elementary algebra but is not formalized. The width vanishes only when $(s_1, s_2)$ is collinear with $(c_1, c_2)$ or when $t$ is known exactly.
 
-== Independent Analytic Benchmarks and Uniform $r = 2.0$ 3-Mesh Convergence
+= Finite-Element Study
 
-Before parameter sweeps, the finite-element solver passed three independent analytical benchmarks and a uniform $r = 2.0$ 3-mesh Grid Convergence Index (GCI) study evaluated at the nominal corneal baseline (`IOP = 15.0 mmHg`, `CCT = 550 µm`, `E = 0.30 MPa`, $R_0 = 7.80$ mm; meshes `8×8×1 → 16×16×2 → 32×32×4`, corresponding to `16 → 64 → 256` `CAX8` elements with exact $r_(32) = r_(21) = 2.0$ in both meridional and thickness directions and tight contact-radius bracketing ≤0.01%, following Celik et al., 2008). Every sweep, curvature check, iso-GAT bisection, and dual-applanation finite difference was executed on the verified *`16×16×2` working mesh* (`64` `CAX8` elements), whose discretization uncertainty is reported alongside fine-mesh GCI in Table 2.
+== Corneal Cap Model
+
+All simulations use CalculiX 2.21 @dhondt2004 with 8-node quadratic axisymmetric elements (CAX8) and geometric nonlinearity. The cornea is an unloaded spherical cap with anterior radius $R_0 = 7.80$ mm and Poisson's ratio 0.45, clamped at a 55° half-angle. Step 1 inflates the cap to the true IOP. Step 2 presses a flat prism against it through frictionless, unilateral, surface-to-surface contact. The prism is modeled as glass (70 GPa), which is effectively rigid beside the cornea, and contact pressure follows a linear penalty law.
+
+Each run adjusts the prism displacement until the projected contact radius reaches its target, 1.53 mm for the 3.06 mm diameter or 1.80 mm for the 3.60 mm diameter. The contact edge is the interpolated point where the gap reaches 0.5 µm. Across all sweep runs, the largest relative radius error is #R(data, "max_contact_radius_rel_err_pct")% (gate #pct(gate("ccx_contact_radius_all_runs").limit)%).
+
+The sweep covers #data.sweep_rows.len() combinations of CCT (450, 550, and 650 µm), modulus $E$ (0.20, 0.30, and 0.45 MPa), and true IOP (10, 15, 20, and 25 mmHg). The moduli are chosen to represent published corneal estimates @orssengo1999 @liu2005. The nominal cap has a CCT of 550 µm and $E = 0.30$ MPa.
+
+== Benchmarks and Convergence
+
+@tbl:benchmarks compares the solver with closed-form references. The pressure coupon and the Lamé hemisphere are linear static problems that test the elements, loads, and force extraction. Only the thin-membrane case exercises the nonlinear contact path used for the cornea. It approaches the Imbert-Fick force $A dot P$ within #R(data, "membrane_rel_err_pct")%.
 
 #figure(
   table(
-    columns: (29%, 21%, 25%, 25%),
-    inset: 4.8pt,
-    stroke: 0.4pt + luma(170),
-    fill: (x, y) => if y == 0 { rgb("#e9eff5") } else { none },
-    [*Benchmark / Check*], [*Solver Result*], [*Analytic / Extrap. Ref.*], [*Error / GCI*],
-    [Flat pressure coupon ($R = 1.53$ mm)], [Full-circle $180 times "RF"_y$], [$p pi R^2$], [#R(data, "coupon_rel_err_pct")% (gate ≤0.5%)],
-    [Thick-wall Lamé hemisphere (inner / outer)], [Apex radial $u_y$], [Exact Lamé elasticity], [#R(data, "lame_in_err_pct")% / #R(data, "lame_out_err_pct")% (gate ≤1%)],
-    [Thin-membrane Imbert-Fick limit ($t = 50 space mu"m", E = 2.0$ MPa)], [#R(data, "membrane_force_mN") mN], [#R(data, "imbert_fick_15_306_mN") mN ($A dot P$)], [#R(data, "membrane_rel_err_pct")% (gate ≤15%)],
-    [3.06 mm 3-mesh at 15 mmHg (`8×1`/`16×2`/`32×4`, $r = 2.0$)], [#R(data, "mesh_306_coarse_mN") / #R(data, "mesh_306_med_mN") / #R(data, "mesh_306_fine_mN") mN], [$f_"extrap" =$ #R(data, "mesh_306_extrap_mN") mN ($p =$ #R(data, "mesh_306_obs_order"), AR #R(data, "mesh_306_asym_ratio"))], [Fine GCI #R(data, "mesh_306_gci_pct")% ($p=2$: #R(data, "mesh_306_gci_p2_pct")%); `16×2` GCI #R(data, "mesh_306_gci_med_pct")%],
-    [3.60 mm 3-mesh at 15 mmHg (`8×1`/`16×2`/`32×4`, $r = 2.0$)], [#R(data, "mesh_360_coarse_mN") / #R(data, "mesh_360_med_mN") / #R(data, "mesh_360_fine_mN") mN], [$f_"extrap" =$ #R(data, "mesh_360_extrap_mN") mN ($p =$ #R(data, "mesh_360_obs_order"), AR #R(data, "mesh_360_asym_ratio"))], [Fine GCI #R(data, "mesh_360_gci_pct")% ($p=2$: #R(data, "mesh_360_gci_p2_pct")%); `16×2` GCI #R(data, "mesh_360_gci_med_pct")%],
-    [Synthetic exact-rational check (JAX float64 vs `Fraction`)], [Interval & Cramer $hat(P)$], [Exact `Fraction` fixture], [#R(data, "jax_max_rational_err_mmHg") mmHg (gate ≤$10^(-8)$)],
+    columns: (1.5fr, 1.15fr, 1.05fr, 1fr),
+    align: left + top,
+    toprule,
+    table.header([*Check*], [*Computed quantity*], [*Reference*], [*Error (gate)*]),
+    midrule,
+    [Flat pressure coupon \ ($R = 1.53$ mm)],
+    [Full-circle reaction force],
+    [$p pi R^2$],
+    [#R(data, "coupon_rel_err_pct")% (#pct(gate("ccx_pressure_coupon").limit)%)],
+    [Thick-walled hemisphere],
+    [Apex displacement, inner and outer surface],
+    [Lamé solution],
+    [#R(data, "lame_in_err_pct")% and \ #R(data, "lame_out_err_pct")% (#pct(gate("ccx_lame_sphere").limit)%)],
+    [Thin membrane \ (50 µm, $E = 2.0$ MPa)],
+    [#R(data, "membrane_force_mN")~mN],
+    [$A dot P =$ #R(data, "imbert_fick_15_306_mN")~mN],
+    [#R(data, "membrane_rel_err_pct")% (#pct(gate("ccx_membrane_imbert_fick_limit").limit)%)],
+    [JAX float64 arithmetic, synthetic inputs],
+    [Interval endpoints and $hat(P)$],
+    [Exact rational values],
+    [#sci(R(data, "jax_max_rational_err_mmHg"))~mmHg \ (#pow10(gate("jax_interval_and_dual_rational").limit)~mmHg)],
+    bottomrule,
   ),
-  caption: [Analytic verification benchmarks, uniform $r = 2.0$ 3-mesh convergence at the nominal baseline (IOP = 15 mmHg, CCT = 550 µm, $E = 0.30$ MPa, $R_0 = 7.80$ mm), and synthetic JAX float64 arithmetic check.],
-)
+  caption: [Analytical checks of the numerical tools. The first three rows test CalculiX. The last row tests only the arithmetic of the interval and Cramer formulas and contains no corneal mechanics. The membrane row is the only one that combines inflation, contact, and large deformation.],
+) <tbl:benchmarks>
 
-== Nonlinear Iso-GAT Ambiguity and Dual-Applanation Conditioning (`16×16×2` Mesh)
-
-Sweeping CCT ($450, 550, 650 space mu"m"$), effective linear corneal modulus $E$ ($0.20, 0.30, 0.45$ MPa, spanning published corneal tangent-modulus ranges in Orssengo & Pye, 1999 and Liu & Roberts, 2005), and true IOP ($10$–$25$ mmHg) at unloaded anterior radius $R_0 = 7.80$ mm on the verified `16×16×2` working mesh (offset #R(data, "mesh_306_med_extrap_err_pct")% from Richardson $f_"extrap"$ at baseline 3.06 mm; `16×2` GCI #R(data, "mesh_306_gci_med_pct")%) directly witnesses severe single-reading non-identifiability (Figure 1):
-
-- *Extreme-corner equal-force witness (`16×16×2` mesh):* At the nominal ocular-hypertension reference (`CCT = 550 µm`, `E = 0.30 MPa`, `IOP = 25.00 mmHg`), the dry isotropic cap requires #R(data, "iso_target_force_mN") mN for 3.06 mm applanation. Bisecting true IOP in CalculiX shows that pairing the extreme phenotype corners—a stiff, thick cap (`CCT = 650 µm`, `E = 0.45 MPa`) at *#R(data, "iso_stiff_thick_iop_mmHg") mmHg* (#R(data, "iso_stiff_thick_force_mN") mN) and a soft, thin cap (`CCT = 450 µm`, `E = 0.20 MPa`) at *#R(data, "iso_soft_thin_iop_mmHg") mmHg* (#R(data, "iso_soft_thin_force_mN") mN)—produces the same dry 3.06 mm applanation force within #R(data, "iso_force_diff_mN") mN matching residual (working-mesh GCI #R(data, "mesh_306_gci_med_pct")%), a *#R(data, "iso_iop_span_mmHg") mmHg* span stretching from below the typical normal IOP range to marked ocular hypertension. This span represents an upper bound for the modeled extreme phenotype corners, inflated by the dry isotropic cap's overstated corneal bending resistance rather than an expected typical patient-level GAT error. Because $R_0 = 7.80$ mm is an unloaded reference radius, preinflation also elevates apex curvature more in the soft/thin high-IOP cap than in the stiff/thick low-IOP cap, so simultaneous loaded keratometry would partially separate these unloaded-radius twins.
-
-- *Dry-vs-wet calibration and clinical interpretation:* At fixed $E = 0.30$ MPa and IOP = 15 mmHg (sweep/curvature bracketing tolerance ≤0.2%, where the nominal baseline reaches 28.305 mN at $r_c = 1.5323$ mm—0.10 mN above the tighter ≤0.01% GCI baseline of #R(data, "mesh_306_med_mN") mN, dry bias #gci_med_bias mN), dry thickness sensitivity is #R(data, "cct_slope_mmHg_per_100um") mmHg per $100 space mu"m"$ CCT, and unloaded anterior radius shifts dry structural bias ($F_"dry" - A dot P$) from #R(data, "curv_7p4_bias_mN") mN ($R_0 = 7.4$ mm) to #R(data, "curv_7p8_bias_mN") mN ($7.8$ mm) and #R(data, "curv_8p2_bias_mN") mN ($8.2$ mm). Both the baseline dry structural bias (≈#gci_med_bias–#R(data, "curv_7p8_bias_mN") mN, roughly triple the 4–5 mN tear-meniscus offset assumed by Goldmann) and dry CCT slope (#R(data, "cct_slope_mmHg_per_100um") mmHg/100 µm) sit above population cross-sectional averages (Doughty & Zaman, 2000) and near the upper end of clinical manometric estimates (Ehlers et al., 1975) for three explicit physical reasons: (1) Goldmann's 3.06 mm calibration relies on unmodeled tear-meniscus capillary attraction (≈4–5 mN pulling the prism toward the cornea; Whitacre & Stein, 1993) to offset corneal resistance; (2) human stroma exhibits lamellar collagen anisotropy with lower through-thickness shear modulus than an isotropic solid ($E = 0.30$ MPa, $nu = 0.45$), reducing real bending rigidity relative to membrane tension; and (3) the clamped $55 degree$ limbal ring is stiffer than a compliant sclera. Accordingly, the absolute dry force (#R(data, "iso_target_force_mN") mN) is a dry-model reference rather than a wet Goldmann dial reading; the clinical takeaway lies in the algebraic identifiability limits and relative sensitivity across corneal phenotypes.
-
-- *Dual-applanation (3.06 mm + 3.60 mm) Jacobian and slit-lamp noise cost (`16×16×2` mesh):* Central finite differences (±4.0 mmHg, ±0.08 MPa) around the baseline cap with tight contact-radius bracketing (max residual #R(data, "jac_max_contact_radius_rel_err_pct")% across all 8 runs) yield $a_1 =$ #R(data, "dual_a1_mN_per_mmHg") mN/mmHg (vs. geometric $0.9805$), $a_2 =$ #R(data, "dual_a2_mN_per_mmHg") mN/mmHg, $c_1 =$ #R(data, "dual_c1_mN_per_MPa") mN/MPa, and $c_2 =$ #R(data, "dual_c2_mN_per_MPa") mN/MPa. Propagating a conservative `80 mN/mm` contact-radius force-sensitivity ceiling across all 8 residuals resolves a strictly nonzero local determinant $Delta = a_1 c_2 - a_2 c_1 = #R(data, "dual_det") plus.minus #R(data, "dual_det_uncert")$ mN²/(mmHg·MPa) (SNR #R(data, "dual_det_snr")×; negative in `(3.06, 3.60)` ordering because projected area scales as $r^2$ faster than corneal bending sensitivity, and $+#R(data, "dual_det_abs")$ under `(3.60, 3.06)` ordering). Applying our exact Lean perturbation bound (`dual_applanation_recovery_and_bound` via the FormalGen bridge) to this local linearization shows that decoupling $P$ and $E$ amplifies per-reading force noise #amp_ratio×—from geometric $1.02$ mmHg/mN to *#R(data, "dual_noise_amp_mmHg_per_mN") mmHg/mN* (bracketing band #R(data, "dual_noise_amp_lo")–#R(data, "dual_noise_amp_hi") mmHg/mN; Figure 2B). Clinically, even a modest ±0.5 mN (≈0.5 mmHg) per-reading force or mires-endpoint error can shift dual-applanation recovered IOP by up to *±#half_mn_swing mmHg*. Moreover, by `corollary_two_readings_bounded_nuisance_bias`, any independent tear-meniscus force variation with non-collinear sensitivities ($c_1 s_2 != c_2 s_1$) shifts recovered IOP across an irreducible set-identified interval rather than yielding unique point identification.
-
-#figure(
-  image("../evidence/fig1_iso_gat.png", width: 93%),
-  caption: [(A) CalculiX nonlinear dry applanation force vs. true IOP across three corneal phenotypes on the verified `16×16×2` mesh, with the horizontal iso-GAT line at #R(data, "iso_target_force_mN") mN intersecting extreme-corner caps separated by #R(data, "iso_iop_span_mmHg") mmHg. (B) Dry structural bending bias ($F_"dry" - A dot P$) vs. CCT across corneal moduli at 15 mmHg.],
-)
-
-#figure(
-  image("../evidence/fig2_gci_dual.png", width: 93%),
-  caption: [(A) Uniform $r = 2.0$ 3-mesh `CAX8` refinement (`8×8×1 → 16×16×2 → 32×32×4`) at 3.06 mm and 3.60 mm applanation diameters at the nominal 15 mmHg baseline. (B) Local-linearization worst-case IOP recovery error under bounded force noise $epsilon$ for dual 3.06/3.60 mm applanation (#R(data, "dual_noise_amp_mmHg_per_mN") mmHg/mN, shaded bracketing band #R(data, "dual_noise_amp_lo")–#R(data, "dual_noise_amp_hi") mmHg/mN) versus single-reading geometric sensitivity (1.02 mmHg/mN).],
-)
-
-= Verification Scope, Clinical Context, and Proposed Bench Validation
+@tbl:mesh reports a three-mesh study of the nominal cap at 15 mmHg, following #cite(<celik2008>, form: "prose"). Each refinement doubles the number of elements in both directions, from 8×8×1 to 16×16×2 and 32×32×4. The notation gives the contact, peripheral, and thickness divisions, so the corneal meshes have 16, 64, and 256 elements. The force decreases monotonically toward its Richardson extrapolate at both diameters (@fig:noise(a)).
 
 #figure(
   table(
-    columns: (25%, 75%),
-    inset: 5pt,
-    stroke: 0.4pt + luma(170),
-    fill: (x, y) => if y == 0 { rgb("#e9eff5") } else { none },
-    [*Epistemic Layer*], [*Scope & Verification Status in This Study*],
-    [Mathematically Proved (Lean 4.12.0)], [Goldmann area and 1.020 mmHg/mN bounds, sharp single-reading compatible IOP interval, midpoint minimax optimality, dual-applanation rank/noise theorem directly bridged to FormalGen's emitted proof artifact, unbounded non-collinear two-nuisance impossibility, and exact bounded-nuisance set-identification shift (zero `sorry`; standard axioms only). Strictly bounds static force-balance applanation estimators; does not cover dynamic contour pressure sensing (DCT) or time-resolved air-puff deformation signals (ORA IOPcc, Corvis ST bIOP).],
-    [Numerically Verified (CalculiX + JAX)], [Analytic pressure coupon, thick-wall Lamé hemisphere, and thin-membrane Imbert-Fick benchmarks; uniform $r = 2.0$ 3-mesh GCI at 15 mmHg (`8×1 → 16×2 → 32×4`, AR #R(data, "mesh_306_asym_ratio") / #R(data, "mesh_360_asym_ratio")); verified `16×16×2` working-mesh extreme-corner dry iso-GAT span (#R(data, "iso_iop_span_mmHg") mmHg) and tight-bracketed local dual-applanation Jacobian ($Delta = #R(data, "dual_det") plus.minus #R(data, "dual_det_uncert")$ mN²/(mmHg·MPa), SNR #R(data, "dual_det_snr")×, noise amplification #R(data, "dual_noise_amp_mmHg_per_mN") mmHg/mN); synthetic JAX vs. exact-rational check.],
-    [Requires Bench / Clinical Validation], [The clamped axisymmetric isotropic linear-elastic corneal cap uses an unloaded reference radius $R_0$ (no inverse stress-free solve) and omits stromal collagen anisotropy, hyperelastic stiffening, viscoelastic hysteresis, scleral compliance, and live tear-meniscus capillary traction. Applying the linear Lean perturbation bound to FEM finite differences is a local linearization around the baseline state. Proposed next step: pressure-controlled silicone corneal phantom with a calibrated load cell testing 3.06 mm and 3.60 mm applanation force-vs-pressure curves before any clinical translation.],
+    columns: (1fr, 1.2in, 1.2in),
+    align: (left, center, center),
+    toprule,
+    table.header([*Quantity*], [*3.06 mm*], [*3.60 mm*]),
+    midrule,
+    [Force, coarse mesh 8×8×1 (mN)], R(data, "mesh_306_coarse_mN"), R(data, "mesh_360_coarse_mN"),
+    [Force, working mesh 16×16×2 (mN)], R(data, "mesh_306_med_mN"), R(data, "mesh_360_med_mN"),
+    [Force, fine mesh 32×32×4 (mN)], R(data, "mesh_306_fine_mN"), R(data, "mesh_360_fine_mN"),
+    [Richardson extrapolate (mN)], R(data, "mesh_306_extrap_mN"), R(data, "mesh_360_extrap_mN"),
+    [Observed order], R(data, "mesh_306_obs_order"), R(data, "mesh_360_obs_order"),
+    [Asymptotic ratio], R(data, "mesh_306_asym_ratio"), R(data, "mesh_360_asym_ratio"),
+    [Working-to-fine force change (%)], R(data, "mesh_306_rel21_pct"), R(data, "mesh_360_rel21_pct"),
+    [Working-mesh offset from extrapolate (%)], R(data, "mesh_306_med_extrap_err_pct"), R(data, "mesh_360_med_extrap_err_pct"),
+    midrule,
+    [Fine-mesh GCI, observed order (%)], R(data, "mesh_306_gci_pct"), R(data, "mesh_360_gci_pct"),
+    [Fine-mesh GCI, order 2 (%)], R(data, "mesh_306_gci_p2_pct"), R(data, "mesh_360_gci_p2_pct"),
+    [Working-mesh GCI, observed order (%)], R(data, "mesh_306_gci_med_pct"), R(data, "mesh_360_gci_med_pct"),
+    [Working-mesh GCI, order 2 (%)], gci_working_p2("306"), gci_working_p2("360"),
+    bottomrule,
   ),
-  caption: [Explicit separation of formally proved static-applanation mathematics, nonlinear FEM verification, and unvalidated physical/clinical assumptions.],
-)
+  caption: [Three-mesh convergence of the dry contact force for the nominal cap (550 µm, 0.30 MPa, $R_0 = 7.80$ mm) at 15 mmHg. GCI is the grid convergence index, an estimate of discretization uncertainty. The #pct(gate("ccx_3mesh_gci_fine_306").limit)% gate applies to the observed-order indices. The order-2 rows are a more cautious reading, because the observed orders exceed the nominal order of the method.],
+) <tbl:mesh>
 
-== Reproducibility, Open-Access Licensing, and Disclosures
+Every sweep, curvature, equal-force, and Jacobian run uses the working mesh. Its observed-order GCI is #R(data, "mesh_306_gci_med_pct")% at 3.06 mm and #R(data, "mesh_360_gci_med_pct")% at 3.60 mm. If the order is fixed at 2, the index rises to #gci_working_p2("306")% and #gci_working_p2("360")%, and the second value lies slightly above the #pct(gate("ccx_3mesh_gci_fine_360").limit)% gate. The refinement changes only the cornea, while the prism keeps a fixed 8-element mesh.
 
-All Lean 4.12.0 proofs (including the unmodified upstream FormalGen proof artifact under Apache-2.0; Marom & Buehler, 2026), CalculiX mesh generators, verification scripts, and raw numerical tables are maintained as an open-research package (Apache-2.0) and are available in full upon request ahead of public archival. *Financial disclosures:* None. The author has no financial interest in any tonometer, biomechanical instrument, or commercial IOP correction algorithm.
+= Simulation Results
 
-= References
+== Equal-Force Corneas
 
-#set text(size: 8.7pt)
-#set par(leading: 0.46em)
+The nominal cap at 25.00 mmHg requires #R(data, "iso_target_force_mN")~mN to reach the 3.06 mm diameter. We then search for the pressure at which the two extreme caps of the sweep need the same force, beyond the sweep range where necessary. The search accepts a force mismatch of 0.06 mN and a relative radius error of 0.2%. The stiff, thick cap (650 µm, 0.45 MPa) reaches #R(data, "iso_stiff_thick_force_mN")~mN at #R(data, "iso_stiff_thick_iop_mmHg")~mmHg. The soft, thin cap (450 µm, 0.20 MPa) reaches #R(data, "iso_soft_thin_force_mN")~mN at #R(data, "iso_soft_thin_iop_mmHg")~mmHg.
 
-1. Brandt, J. D., Gordon, M. O., Gao, F., Beiser, J. A., Miller, J. P., Kass, M. A., & Ocular Hypertension Treatment Study Group (2012). Adjusting intraocular pressure for central corneal thickness does not improve prediction models for primary open-angle glaucoma. _Ophthalmology_, 119(3), 437–442. DOI: `10.1016/j.ophtha.2011.03.018`, PMID: `21705084`.
-2. Celik, I. B., Ghia, U., Roache, P. J., & Freitas, C. J. (2008). Procedure for estimation and reporting of uncertainty due to discretization in CFD applications. _Journal of Fluids Engineering_, 130(7), 078001. DOI: `10.1115/1.2960953`.
-3. Dhondt, G. (2004). _The Finite Element Method for Three-Dimensional Thermomechanical Applications_. John Wiley & Sons. ISBN: `978-0-470-85752-6`, DOI: `10.1002/0470021217`.
-4. Doughty, M. J., & Zaman, M. L. (2000). Human corneal thickness and its impact on intraocular pressure measures: a review and meta-analysis approach. _Survey of Ophthalmology_, 44(5), 367–408. DOI: `10.1016/s0039-6257(00)00110-7`, PMID: `10734239`.
-5. Ehlers, N., Bramsen, T., & Sperling, S. (1975). Applanation tonometry and central corneal thickness. _Acta Ophthalmologica_, 53(1), 34–43. DOI: `10.1111/j.1755-3768.1975.tb01135.x`, PMID: `1172910`.
-6. Goldmann, H., & Schmidt, T. (1957). Über Applanationstonometrie. _Ophthalmologica_, 134(4), 221–242. DOI: `10.1159/000303213`, PMID: `13484216`.
-7. Joda, A. A., Shervin, M. M. S., Kook, D., & Elsheikh, A. (2016). Development and validation of a correction equation for Corvis tonometry. _Computer Methods in Biomechanics and Biomedical Engineering_, 19(9), 943–953. DOI: `10.1080/10255842.2015.1077515`, PMID: `27049961`.
-8. Kaufmann, C., Bachmann, L. M., & Thiel, M. A. (2004). Comparison of dynamic contour tonometry with Goldmann applanation tonometry. _Investigative Ophthalmology & Visual Science_, 45(9), 3118–3121. DOI: `10.1167/iovs.04-0018`, PMID: `15326129`.
-9. Liu, J., & Roberts, C. J. (2005). Influence of corneal biomechanical properties on intraocular pressure measurement: quantitative analysis. _Journal of Cataract and Refractive Surgery_, 31(1), 146–155. DOI: `10.1016/j.jcrs.2004.09.031`, PMID: `15721707`.
-10. Luce, D. A. (2005). Determining in vivo biomechanical properties of the cornea with an ocular response analyzer. _Journal of Cataract and Refractive Surgery_, 31(1), 156–162. DOI: `10.1016/j.jcrs.2004.10.044`, PMID: `15721708`.
-11. Marom, L., & Buehler, M. J. (2026). FormalGen: Agentic formalization and verification of physical mechanisms for compositional design. _arXiv:2611.41809_, `https://github.com/lamm-mit/FormalGen` (Apache-2.0).
-12. Orssengo, G. J., & Pye, D. C. (1999). Determination of the true intraocular pressure and modulus of elasticity of the human cornea in vivo. _Bulletin of Mathematical Biology_, 61(3), 551–572. DOI: `10.1006/bulm.1999.0102`, PMID: `17883231`.
-13. Whitacre, M. M., & Stein, R. (1993). Sources of error with use of Goldmann-type tonometers. _Survey of Ophthalmology_, 38(1), 1–30. DOI: `10.1016/0039-6257(93)90053-a`, PMID: `8235993`.
+These two forces differ by #R(data, "iso_force_diff_mN")~mN, yet the pressures differ by #R(data, "iso_iop_span_mmHg")~mmHg. The span runs from below the typical normal range to marked ocular hypertension. The force match is tighter than the accuracy of either force. The working-mesh GCI alone corresponds to about 0.3 mN, and the radius tolerance can add up to about 0.25 mN if force changes by at most 80 mN per millimeter of radius. Each effect amounts to well under 1 mmHg and is small beside the span.
+
+The span describes two extreme modeled corneas at one force. It is neither a proved upper bound nor an expected patient-level error, and the dry isotropic cap inflates it by overstating corneal resistance. The caps also share an _unloaded_ radius. Inflation should steepen or flatten them differently, so keratometry of the loaded eye could partly separate the pair. We did not record the loaded curvatures and do not quantify this effect.
+
+== Dry-Model Calibration
+
+At 15 mmHg and $E = 0.30$ MPa, the dry force increases with thickness by the equivalent of #R(data, "cct_slope_mmHg_per_100um")~mmHg per 100 µm of CCT, converted with the geometric slope of #geometric_slope~mN/mmHg. The structural bias falls from #R(data, "curv_7p4_bias_mN")~mN at $R_0 = 7.4$ mm to #R(data, "curv_7p8_bias_mN")~mN at 7.8 mm and #R(data, "curv_8p2_bias_mN")~mN at 8.2 mm. Flatter corneas therefore need less additional force.
+
+The nominal bias depends slightly on the radius tolerance. The sweep accepts a relative radius error of 0.2% and gives #fixed(base_row.force_mN, 3)~mN at a contact radius of #fixed(base_row.r_c_mm, 4)~mm. The convergence study requests 0.01% and gives #R(data, "mesh_306_med_mN")~mN. The corresponding biases are #R(data, "curv_7p8_bias_mN")~mN and #gci_med_bias~mN.
+
+Both values are roughly triple the 4 to 5 mN tear-meniscus offset assumed in Goldmann's calibration @whitacre1993. The thickness slope also exceeds population cross-sectional averages @doughty2000 and lies near the upper end of manometric estimates @ehlers1975. Three physical reasons can explain the excess:
+
++ *Missing tear traction.* Goldmann's 3.06 mm calibration relies on capillary attraction between the prism and the tear film to offset corneal resistance. The model omits it.
++ *Isotropic stroma.* Human stroma is a lamellar, anisotropic tissue with a lower through-thickness shear modulus than an isotropic solid with $E = 0.30$ MPa and $nu = 0.45$. Real corneas therefore bend more easily relative to their membrane stiffness.
++ *Clamped limbus.* The fixed ring at 55° is stiffer than a compliant sclera.
+
+The absolute force of #R(data, "iso_target_force_mN")~mN is thus a dry-model reference and not a Goldmann dial reading. The useful results are the algebraic limits and the relative sensitivity to corneal properties.
+
+== Two-Reading Noise
+
+A second reading at 3.60 mm helps only if pressure and stiffness affect the two readings in different proportions. Central differences around the nominal cap at 15 mmHg (±4.0 mmHg and ±0.08 MPa) give pressure sensitivities $a_1 =$ #R(data, "dual_a1_mN_per_mmHg") and $a_2 =$ #R(data, "dual_a2_mN_per_mmHg")~mN/mmHg. The first is slightly below the geometric value of #geometric_slope~mN/mmHg. The stiffness sensitivities are $c_1 =$ #R(data, "dual_c1_mN_per_MPa") and $c_2 =$ #R(data, "dual_c2_mN_per_MPa")~mN/MPa. Index 1 denotes 3.06 mm and index 2 denotes 3.60 mm.
+
+From 3.06 to 3.60 mm, the pressure sensitivity grows by a factor of #fixed(a2 / a1, 2) and the stiffness sensitivity by only #fixed(c2 / c1, 2). The determinant is therefore nonzero, with $Delta = a_1 c_2 - a_2 c_1 =$ #signed(R(data, "dual_det"))~mN²/(mmHg·MPa). Listing the 3.60 mm reading first gives +#R(data, "dual_det_abs"), the sign that FormalGen's encoding requires. In SI units, all four sensitivities then lie inside the encoded parameter domain.
+
+The eight Jacobian runs have a maximum relative radius error of #R(data, "jac_max_contact_radius_rel_err_pct")%. Propagating these errors with an assumed ceiling of 80 mN per millimeter of radius gives an uncertainty of ±#R(data, "dual_det_uncert") in $Delta$, a signal-to-noise ratio of #R(data, "dual_det_snr") (gate #gate("ccx_dual_jacobian_det_resolved").limit). This uncertainty covers contact-radius bracketing only. It excludes mesh and finite-difference truncation errors, because the Jacobian uses one mesh and one step size.
+
+That exclusion matters because $Delta$ is a small difference between two large products, #fixed(a1 * c2, 2) and #fixed(a2 * c1, 2). Its sign is guaranteed only while the relative error of every sensitivity stays below about #sign_margin%.
+
+#figure(
+  image("figures/fig2_convergence_noise.pdf", width: 100%),
+  caption: [Mesh convergence and the noise cost of a second reading, both for the nominal cap at 15 mmHg. (a) Dry force on three uniformly refined corneal meshes at the 3.06 and 3.60 mm diameters. Dashed lines mark the Richardson extrapolates. (b) Worst-case error of the recovered IOP when every force reading has the same error bound. One reading with the geometric sensitivity costs #R(data, "goldmann_mmHg_per_mN")~mmHg/mN and leaves the structural bias uncorrected. Two readings remove a linear stiffness effect but cost #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN. The shaded band (#R(data, "dual_noise_amp_lo") to #R(data, "dual_noise_amp_hi")~mmHg/mN) reflects contact-radius error only. The point marks a 0.5 mN bound.],
+) <fig:noise>
+
+The error bound of `dual_applanation_recovery_and_bound` then gives the noise cost (@fig:noise(b)). Separating $P$ from $E$ raises the worst-case sensitivity by a factor of #amp_ratio, from #R(data, "goldmann_mmHg_per_mN") to #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN, with a bracketing band of #R(data, "dual_noise_amp_lo") to #R(data, "dual_noise_amp_hi")~mmHg/mN. A force or mires-endpoint error of ±0.5 mN per reading, equivalent to about 0.5 mmHg on a single reading, can shift the recovered IOP by up to ±#half_mn_swing~mmHg.
+
+The worst case requires errors of opposite sign in the two readings. An equal offset in both readings costs only #common_mode~mmHg/mN. Tear-meniscus variation adds a separate error. By the bounded-nuisance corollary, any traction whose sensitivities are not collinear with $(c_1, c_2)$ leaves an interval of possible pressures, however small the reading noise.
+
+= Scope and Limits
+
+@tbl:scope separates what is proved, what is checked numerically, and what still needs bench or clinical validation.
+
+#figure(
+  table(
+    columns: (1.35in, 1fr),
+    align: left + top,
+    toprule,
+    table.header([*Evidence layer*], [*Scope and status in this study*]),
+    midrule,
+    [Mathematically proved \ (Lean 4.12.0)],
+    [In `OptoFormalCore`: Goldmann area and sensitivity bounds, the exact single-reading interval, midpoint optimality, the two-reading error bound, singular failure, and the row-space condition. In `Projects.P02`: two bridges to FormalGen's emitted objects and two corollaries on a second nuisance. In the FormalGen artifact: definedness, domains, units, and reference equality. The results cover static force-balance estimators only. They do not cover DCT pressure sensing, ORA IOPcc, or Corvis ST bIOP.],
+    [Numerically checked \ (CalculiX and JAX)],
+    [Three analytical benchmarks and a three-mesh study at 15 mmHg. On the working mesh, an equal-force span of #R(data, "iso_iop_span_mmHg")~mmHg and a local Jacobian with $Delta =$ #signed(R(data, "dual_det")) ± #R(data, "dual_det_uncert")~mN²/(mmHg·MPa) (radius error only) and a noise cost of #R(data, "dual_noise_amp_mmHg_per_mN")~mmHg/mN. JAX checks the interval and Cramer arithmetic against exact rational values on synthetic inputs.],
+    [Requires bench or clinical validation],
+    [Collagen anisotropy, hyperelastic stiffening, viscoelastic hysteresis, scleral compliance, and live tear-meniscus traction, none of which the model contains. The unloaded radius $R_0$ is assumed and is not obtained from an inverse stress-free solution.],
+    bottomrule,
+  ),
+  caption: [Separation of proved mathematics, numerical checks, and physical or clinical assumptions that this study does not validate.],
+) <tbl:scope>
+
+*No correction formula.* Neither the proofs nor the simulations provide a patient-specific clinical IOP correction. Real corneas are anisotropic, hyperelastic, and viscoelastic, with compliant scleral support and variable tear-meniscus traction. Physical translation requires pressure-controlled phantom tests or paired in-vivo manometry.
+
+*Local linearization.* The Lean error bound is exact for a linear force balance. Applying it to finite-element derivatives is an approximation around one baseline state. The noise cost can differ for other corneas, pressures, or diameter pairs.
+
+*Contact radius.* The reported radius errors measure how closely each run meets its own definition of the contact edge. They do not measure the physical accuracy of that edge. We did not vary the 0.5 µm gap threshold or the penalty stiffness. The released receipts store contact radii for the sweep and Jacobian runs, but not for the convergence, curvature, and equal-force runs.
+
+*Gate history.* All #data.checks.len() numerical gates pass, and the #expected.frozen_analytical_predictions.len() stored analytical predictions match within #pow10(gate("frozen_analytical_predictions").limit). The gates were not preregistered. An internal adversarial review blocked an earlier run on four issues, after which we added the determinant, working-mesh, and order-2 checks and repeated the study. The review record is part of the release. The corrected run was replayed but not reviewed a second time.
+
+= Conclusion and Discussion
+
+One static applanation force cannot determine IOP while corneal stiffness is unknown, and no estimator can remove this limit. A second static reading trades bias for noise. It removes a linear stiffness effect but makes the result much more sensitive to small force errors. Keeping the worst-case error below 2 mmHg in this model requires each force to be accurate within about #fixed(2 / noise_amp, 2)~mN.
+
+These results suggest where a two-diameter instrument would succeed or fail. Errors shared by both readings largely cancel, whereas independent errors in reading each endpoint do not. Automated endpoint detection may therefore matter more than absolute force calibration. Independent information about stiffness or tear traction would help more than repeated readings at the same two diameters, because repetition cannot remove an unknown that enters both readings.
+
+The results also offer one possible explanation for the limited value of thickness correction. In the simulated sweep, varying the modulus at a fixed thickness changes the bias about as much as varying the thickness at a fixed modulus (@fig:ambiguity(b)). A correction based on thickness alone leaves that part of the interval unresolved.
+
+The next step is a bench test. We propose a pressure-controlled silicone corneal phantom with a calibrated load cell, measured at both 3.06 and 3.60 mm over a range of known pressures. Such a test would measure the sensitivities directly, estimate independent and shared endpoint errors, and show whether the determinant stays resolved in a physical system. It should precede any clinical use.
+
+= Disclosures and Availability
+
+*Financial disclosures.* None. The author has no financial interest in any tonometer, biomechanical instrument, or commercial IOP correction algorithm.
+
+*Availability.* Proofs, simulation code, and receipts are released under Apache-2.0 at #link("https://github.com/hamiltoneyeinc/p02-tonometry-identifiability") and on Zenodo (#doi_link("10.5281/zenodo.25330970")\; concept DOI #doi_link("10.5281/zenodo.25052792")). FormalGen is at #link("https://github.com/lamm-mit/FormalGen"). CalculiX ran in a network-isolated sandbox, and the JAX check ran outside it.
+
+*Missing build inputs.* The public tree does not contain everything needed to rebuild the proofs or rerun the simulations. Rebuilding the proofs also requires a Lean project with Mathlib, an `OptoFormalCore` aggregate import module, and FormalGen's `Static` module. Rerunning the study also requires the FormalGen driver summary, the sandbox runner, and a module that `fgo/ocularfe/__init__.py` imports (`scleral_haptic`). Solver decks and raw solver output are not stored.
+
+*Reproduction.* The figures (Python 3 with `matplotlib` and the Liberation Sans font) and this document (Typst 0.15.1) can be regenerated from the repository root:
+
+```bash
+python3 paper/make_figures.py
+typst compile --root . --creation-timestamp 1797465600 paper/paper.typ paper/paper.pdf
+```
+
+*Version history.* Version 1.1.0 revises the text and figures and leaves the proofs, study code, and receipts of v1.0.0 (#doi_link("10.5281/zenodo.25052793")) unchanged. It corrects the following statements in the v1.0.0 text:
+
+- Two of the four companion theorems invoke the shared library. Version 1.0.0 said that all four do.
+- A nonzero determinant is sufficient for recovery. Version 1.0.0 called the rank condition necessary and sufficient without stating the case in which stiffness affects neither reading.
+- The bounded-nuisance theorem proves a bias identity and a containment. Version 1.0.0 described the resulting interval as proved to be exact.
+- The #R(data, "iso_iop_span_mmHg")~mmHg span describes two modeled corneas. Version 1.0.0 called it an upper bound.
+- The uncertainty of $Delta$ covers contact-radius error only, and the working-mesh GCI exceeds #pct(gate("ccx_3mesh_gci_fine_360").limit)% at 3.60 mm if the order is fixed at 2. Version 1.0.0 stated neither limit.
+- The cited analysis of CCT correction used OHTS data. Version 1.0.0 also named the European Glaucoma Prevention Study.
+- Version 1.0.0 claimed a Lean build without warnings, which no released receipt records, and omitted two authors of the convergence reference @celik2008.
+
+The preserved `evidence/receipt.json` lists a PDF digest (`bd8b78fc...`) from an earlier build, which differs from the released v1.0.0 PDF (`64422564...`).
+
+#bibliography("refs.bib", style: "harvard-cite-them-right", title: [References])
